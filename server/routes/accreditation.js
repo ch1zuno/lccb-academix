@@ -14,7 +14,7 @@ import {
   uploadApplicationDocument,
   validateApplicationFile,
 } from '../lib/application-files.js';
-import { isR2Configured, uploadToR2, deleteFromR2, getFromR2 } from '../lib/storage.js';
+import { isR2Configured, uploadToR2, deleteFromR2, readR2Buffer, isR2NotFoundError } from '../lib/storage.js';
 import { encryptFileBuffer, decryptFileBuffer } from '../lib/record-crypto.js';
 
 const router = express.Router();
@@ -426,6 +426,7 @@ router.post(
     try {
       if (!UUID_RE.test(String(req.params.id))) throw httpError(404, 'Application not found');
       const file = validateApplicationFile(req.file);
+      let uploadedR2Key = null;
       const created = await withTransaction(async (client) => {
         const app = (await client.query(
           `SELECT id, user_id, status FROM tutor_applications WHERE id = $1 FOR UPDATE`,
@@ -446,8 +447,9 @@ router.post(
 
         if (isR2Configured()) {
           const ext = file.fileName.split('.').pop() || 'bin';
-          r2Key = `documents/${app.id}/${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
+          r2Key = `documents/${app.id}/${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
           await uploadToR2({ key: r2Key, buffer: encryptedPayload, mimeType: 'application/octet-stream' });
+          uploadedR2Key = r2Key;
         } else if (process.env.NODE_ENV === 'production') {
           throw httpError(503, 'Document storage is temporarily unavailable. Cloudflare R2 is required.');
         } else {
@@ -471,6 +473,9 @@ router.post(
           ip: requestIp(req),
         }, client);
         return rows[0];
+      }).catch(async (err) => {
+        if (uploadedR2Key) await deleteFromR2(uploadedR2Key).catch(() => {});
+        throw err;
       });
       res.status(201).json({ document: created });
     } catch (e) { next(e); }
@@ -508,12 +513,12 @@ router.get('/accreditation/documents/:id', requireAuth, async (req, res, next) =
     let fileBuffer;
     if (doc.r2_key && isR2Configured()) {
       try {
-        const { stream } = await getFromR2(doc.r2_key);
-        const chunks = [];
-        for await (const chunk of stream) chunks.push(chunk);
-        fileBuffer = Buffer.concat(chunks);
+        fileBuffer = await readR2Buffer(doc.r2_key);
       } catch (err) {
-        if (!doc.data) throw err;
+        if (!doc.data) {
+          if (isR2NotFoundError(err) || err.status === 404) throw httpError(404, 'File content not available');
+          throw err;
+        }
         fileBuffer = doc.data;
       }
     } else {
@@ -593,6 +598,7 @@ router.delete('/accreditation/documents/:id', requireAuth, requireRole('learner'
 /** POST /accreditation/:id/approve — sets tutor status + certified_by_id (requires step-up & passing exam score) */
 router.post('/accreditation/:id/approve', requireAuth, requireRole('superadmin'), requireStepUp, async (req, res, next) => {
   try {
+    if (!UUID_RE.test(String(req.params.id))) throw httpError(404, 'Application not found');
     const overrideReason = String(req.body?.overrideReason ?? '').trim().slice(0, 300);
     const approved = await withTransaction(async (client) => {
       const app = (await client.query(
@@ -660,6 +666,7 @@ router.post('/accreditation/:id/approve', requireAuth, requireRole('superadmin')
 
 router.post('/accreditation/:id/reject', requireAuth, requireRole('superadmin'), requireStepUp, async (req, res, next) => {
   try {
+    if (!UUID_RE.test(String(req.params.id))) throw httpError(404, 'Application not found');
     const reason = String(req.body?.reason ?? '').slice(0, 300) || 'Application rejected.';
     const rejected = await withTransaction(async (client) => {
       const { rows } = await client.query(
