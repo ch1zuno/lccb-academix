@@ -59,6 +59,9 @@
   --nb-shadow: 4px;
   --nb-shadow-sm: 3px;
   --app-header-h: calc(56px + env(safe-area-inset-top));
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @media (max-width: 479.98px) {
@@ -76,37 +79,6 @@
   }
 }
 
-:root.dark,
-.dark {
-  color-scheme: dark;
-  --color-background: #0b1622;
-  --color-foreground: #f4efe4;
-  --color-card: #122234;
-  --color-card-foreground: #f4efe4;
-  --color-popover: #122234;
-  --color-popover-foreground: #f4efe4;
-  --color-primary: #d4ac0d;
-  --color-primary-foreground: #0b1622;
-  --color-secondary: #1e344b;
-  --color-secondary-foreground: #f4efe4;
-  --color-muted: #172a3e;
-  --color-muted-foreground: #b8b1a3;
-  --color-accent: #d4ac0d;
-  --color-accent-foreground: #0b1622;
-  --color-border: #334e6b;
-  --color-input: #f4efe4;
-  --color-ink: #f4efe4;
-  --color-ink-soft: #b8b1a3;
-  --color-line: #334e6b;
-  --color-stone: #0f1d2d;
-  --color-paper: #122234;
-  --color-surface-sidebar: #0e1c2b;
-  --color-surface-quiet: #16283c;
-  --color-surface-highlight: #24384d;
-  --color-surface-alert: #3a1c1c;
-  --color-surface-banner: #2b2615;
-}
-
 @layer base {
   * {
     border-color: var(--color-border);
@@ -116,6 +88,9 @@
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
   }
 
   body {
@@ -152,10 +127,17 @@
   a {
     color: inherit;
     text-decoration: none;
+    touch-action: manipulation;
   }
 
-  button {
+  button,
+  [role="button"],
+  [role="tab"] {
     cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
   }
 
   input,
@@ -274,6 +256,16 @@
     @apply mb-1.5 block text-[13px] font-bold text-ink;
   }
 
+  .input-field {
+    @apply min-h-11 w-full border-2 border-ink bg-paper px-3 text-[14px] text-ink placeholder:text-muted-foreground transition-[border-color,box-shadow] focus-visible:outline-none;
+    border-radius: 0;
+    box-shadow: var(--nb-shadow-sm) var(--nb-shadow-sm) 0 rgba(15, 41, 66, 0.16);
+  }
+
+  .input-field:focus-visible {
+    box-shadow: var(--nb-shadow) var(--nb-shadow) 0 var(--color-gold);
+  }
+
   .select-field {
     @apply min-h-11 w-full appearance-none border-2 border-ink bg-paper px-3 text-[14px] text-ink transition-[border-color,box-shadow] focus-visible:outline-none;
     border-radius: 0;
@@ -299,8 +291,45 @@
   }
 
   .nav-item {
-    @apply flex min-h-[44px] items-center gap-2.5 border-2 border-transparent px-2.5 py-2 text-[14px] font-medium text-ink/80 transition-[background-color,border-color,box-shadow,transform] duration-150 hover:border-ink/20 hover:bg-surface-highlight hover:text-ink lg:min-h-[40px] lg:py-1.5;
+    @apply flex min-h-[44px] items-center gap-2.5 border-2 border-transparent px-2.5 py-2 text-[14px] font-medium text-ink/80 lg:min-h-[40px] lg:py-1.5;
     border-radius: 0;
+    transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out), transform 120ms var(--ease-out);
+  }
+
+  .nav-item:active {
+    transform: scale(0.98);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .nav-item:hover {
+      border-color: color-mix(in srgb, var(--color-ink) 20%, transparent);
+      background-color: var(--color-surface-highlight);
+      color: var(--color-ink);
+    }
+  }
+
+  /* Horizontally scrollable tab strip for mobile viewports (no wrapping, touch pan-x) */
+  .tab-strip {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    touch-action: pan-x;
+  }
+
+  .tab-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab-strip > * {
+    flex-shrink: 0;
+    white-space: nowrap;
+    scroll-snap-align: start;
   }
 
   .sidebar-scroll {
