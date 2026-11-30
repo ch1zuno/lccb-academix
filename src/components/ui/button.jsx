@@ -25,7 +25,7 @@ const Button = React.forwardRef(({ className, variant = "default", size = "defau
   return (
     <Comp
       className={cn(
-        "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-none border-2 font-semibold tracking-[-0.01em] shadow-[var(--nb-shadow-sm)_var(--nb-shadow-sm)_0_var(--color-ink)] transition-[transform,box-shadow,background-color,color] duration-150 hover:-translate-y-px hover:shadow-[var(--nb-shadow)_var(--nb-shadow)_0_var(--color-ink)] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:pointer-events-none disabled:opacity-40 disabled:shadow-none",
+        "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-none border-2 font-semibold tracking-[-0.01em] shadow-[var(--nb-shadow-sm)_var(--nb-shadow-sm)_0_var(--color-ink)] transition-[transform,box-shadow,background-color,color] duration-150 ease-[var(--ease-out)] hover:-translate-y-px hover:shadow-[var(--nb-shadow)_var(--nb-shadow)_0_var(--color-ink)] active:scale-[0.98] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:pointer-events-none disabled:opacity-40 disabled:shadow-none",
         variants[variant],
         sizes[size],
         className
