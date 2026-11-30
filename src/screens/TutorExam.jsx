@@ -38,7 +38,7 @@ export default function TutorExam({ showToast, user }) {
   useEffect(() => {
     let cancelled = false;
     if (user?.is_verified) { setStatus('verified'); return undefined; }
-    if (user && user.role !== 'learner') { setStatus('not-learner'); return undefined; }
+    if (user && user.role !== 'learner' && user.role !== 'tutor') { setStatus('not-learner'); return undefined; }
     api.get('/accreditation/mine')
       .then(({ application: app }) => {
         if (cancelled) return;

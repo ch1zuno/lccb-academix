@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { ApplicationFileList } from '../components/ApplicationDocumentPicker';
-import { Loader2, Check, X, ExternalLink, FileText, ShieldAlert, ShieldCheck, LogOut } from 'lucide-react';
+import { Loader2, Check, X, ExternalLink, FileText, ShieldAlert, ShieldCheck, LogOut, Lock } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Input } from '../components/ui/input';
 import { downloadApplicationDocument, openApplicationDocument, MAX_APPLICATION_FILES } from '../lib/applicationFiles';
@@ -27,6 +27,10 @@ const subjectCode = (subject) => (typeof subject === 'string' ? subject : subjec
 
 export default function SuperadminApprovals({ showToast }) {
   const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState('users'); // 'users' | 'tutors'
+  const [pendingUsers, setPendingUsers] = useState(null);
+  const [usersError, setUsersError] = useState(null);
+  const [confirmRejectUser, setConfirmRejectUser] = useState(null);
   const [applications, setApplications] = useState(null);
   const [selectedApp, setSelectedApp] = useState(null);
   const [selectedDocs, setSelectedDocs] = useState(null);
@@ -51,9 +55,19 @@ export default function SuperadminApprovals({ showToast }) {
     api.get('/accreditation/applications')
       .then(({ applications: rows }) => setApplications(rows))
       .catch((e) => {
-        setApplications([]);
-        setAppsError(e.message || 'Failed to load applications');
-        showToast(e.message || 'Failed to load applications', 'error');
+        const msg = e?.status >= 500 || e?.status === 0
+          ? 'We could not load pending applications right now. Try again.'
+          : (e?.message || 'We could not load pending applications right now.');
+        setAppsError(msg);
+      });
+  };
+
+  const loadPendingUsers = () => {
+    setUsersError(null);
+    api.get('/admin/pending-users')
+      .then(({ users }) => setPendingUsers(users ?? []))
+      .catch((e) => {
+        setUsersError(e?.message || 'Could not load pending user registrations.');
       });
   };
 
@@ -64,6 +78,7 @@ export default function SuperadminApprovals({ showToast }) {
   };
 
   useEffect(() => {
+    loadPendingUsers();
     loadApplications();
     loadTutorsRoster();
   }, []);
@@ -233,6 +248,41 @@ export default function SuperadminApprovals({ showToast }) {
     }
   };
 
+  const handleApproveUser = async (u) => {
+    setBusy(u.id);
+    try {
+      await runWithStepUp(async () => {
+        await api.post(`/admin/users/${u.id}/approve`);
+        setPendingUsers((rows) => (rows ?? []).filter((row) => row.id !== u.id));
+        if (u.role === 'tutor') {
+          loadApplications();
+          loadTutorsRoster();
+        }
+        showToast(`Approved ${u.name} (${u.role}).`, 'success');
+      });
+    } catch (err) {
+      showToast(err.message || 'Could not approve user', 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const executeRejectUser = async (u) => {
+    setBusy(u.id);
+    setConfirmRejectUser(null);
+    try {
+      await runWithStepUp(async () => {
+        await api.post(`/admin/users/${u.id}/reject`, {});
+        setPendingUsers((rows) => (rows ?? []).filter((row) => row.id !== u.id));
+        showToast(`Rejected ${u.name}'s registration.`, 'info');
+      });
+    } catch (err) {
+      showToast(err.message || 'Could not reject user', 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const handleReject = (app) => {
     setConfirmRejectApp(app);
   };
@@ -246,6 +296,151 @@ export default function SuperadminApprovals({ showToast }) {
 
   return (
     <div className="mx-auto w-full max-w-[1180px]">
+      <div className="tab-strip mb-6 border-b-2 border-ink pb-4" role="tablist" aria-label="Approval queues">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'users'}
+          onClick={() => setActiveTab('users')}
+          className={cn(
+            'flex items-center gap-2 border-2 border-ink px-4 py-2 text-[13px] font-extrabold uppercase tracking-[0.04em] transition-transform',
+            activeTab === 'users'
+              ? 'bg-gold text-ink shadow-[3px_3px_0_var(--color-ink)]'
+              : 'bg-paper text-ink hover:bg-surface-highlight',
+          )}
+        >
+          <span>New user approvals</span>
+          <span className="num border border-ink bg-paper px-1.5 py-0.5 text-[11px] leading-none">
+            {pendingUsers?.length ?? '—'}
+          </span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'tutors'}
+          onClick={() => setActiveTab('tutors')}
+          className={cn(
+            'flex items-center gap-2 border-2 border-ink px-4 py-2 text-[13px] font-extrabold uppercase tracking-[0.04em] transition-transform',
+            activeTab === 'tutors'
+              ? 'bg-gold text-ink shadow-[3px_3px_0_var(--color-ink)]'
+              : 'bg-paper text-ink hover:bg-surface-highlight',
+          )}
+        >
+          <span>Tutor accreditation</span>
+          <span className="num border border-ink bg-paper px-1.5 py-0.5 text-[11px] leading-none">
+            {applications?.length ?? '—'}
+          </span>
+        </button>
+      </div>
+
+      {activeTab === 'users' && (
+        <section className="mb-8">
+          <div className="section-head">
+            <div>
+              <h1 className="section-title">New user approvals</h1>
+              <p className="section-subtitle">Verify institutional IDs and details before granting access to new students, tutors, and faculty.</p>
+            </div>
+            <span className="border-2 border-ink bg-gold px-2 py-1 text-[13px] font-bold text-ink shadow-[2px_2px_0_var(--color-ink)]">
+              {pendingUsers?.length ?? '—'} pending
+            </span>
+          </div>
+
+          {usersError && (
+            <ErrorBanner message={usersError} onRetry={loadPendingUsers} className="mb-4" />
+          )}
+
+          {pendingUsers === null && !usersError && (
+            <div className="panel empty">Loading pending registrations…</div>
+          )}
+
+          {pendingUsers !== null && !usersError && pendingUsers.length === 0 && (
+            <div className="panel flex flex-col items-start gap-2 border-t-8 border-t-gold px-6 py-10">
+              <h2 className="font-display text-[20px] font-extrabold tracking-[-0.03em]">No new users waiting for approval.</h2>
+              <p className="max-w-[52ch] text-[14px] text-muted-foreground">
+                When a newly signed-in student, tutor, or faculty member submits their ID and profile details, they appear here for verification.
+              </p>
+            </div>
+          )}
+
+          {pendingUsers !== null && pendingUsers.length > 0 && (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {pendingUsers.map((u) => (
+                <article key={u.id} className="panel flex flex-col p-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-[17px] font-bold leading-tight text-ink">{u.name}</p>
+                      <p className="mt-0.5 truncate text-[12px] text-muted-foreground">{u.email}</p>
+                    </div>
+                    <span className="shrink-0 border-2 border-ink bg-surface-highlight px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-[0.04em] text-ink">
+                      {u.role}
+                    </span>
+                  </div>
+
+                  <dl className="mt-4 grid grid-cols-2 gap-2 border-t-2 border-ink pt-3 text-[12px]">
+                    <div>
+                      <dt className="font-semibold text-muted-foreground">{u.role === 'faculty' ? 'Faculty ID' : 'School ID'}</dt>
+                      <dd className="mt-0.5 font-mono font-bold text-ink">{u.custom_id || '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className="font-semibold text-muted-foreground">{u.role === 'faculty' ? 'Department' : 'Program'}</dt>
+                      <dd className="mt-0.5 font-bold text-ink">{u.role === 'faculty' ? (u.department || '—') : (u.program || '—')}</dd>
+                    </div>
+                    {u.role !== 'faculty' && (
+                      <div>
+                        <dt className="font-semibold text-muted-foreground">Birthdate</dt>
+                        <dd className="mt-0.5 font-bold text-ink">{fmtDate(u.birthdate)}</dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt className="font-semibold text-muted-foreground">Registered</dt>
+                      <dd className="mt-0.5 font-bold text-ink">{fmtDate(u.created_at)}</dd>
+                    </div>
+                  </dl>
+
+                  {u.role === 'tutor' && (
+                    <div className="mt-3 flex items-center justify-between border-2 border-ink bg-surface-quiet px-3 py-2 text-[12px]">
+                      <span>Exam: <strong>{u.exam_score == null ? 'Not taken' : `${u.exam_score}%`}</strong></span>
+                      <span>Docs: <strong>{u.document_count ?? 0}</strong></span>
+                    </div>
+                  )}
+
+                  <div className="mt-auto flex items-center justify-end gap-2 pt-4">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy === u.id}
+                      onClick={() => setConfirmRejectUser(u)}
+                    >
+                      <X className="mr-1 h-3.5 w-3.5" /> Reject
+                    </Button>
+                    <Button
+                      size="sm"
+                      disabled={busy === u.id}
+                      onClick={() => handleApproveUser(u)}
+                    >
+                      {busy === u.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Check className="mr-1 h-3.5 w-3.5" />}
+                      Approve
+                    </Button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+
+          <ConfirmDialog
+            open={Boolean(confirmRejectUser)}
+            title="Reject user registration?"
+            message={confirmRejectUser ? `Deny access for ${confirmRejectUser.name} (${confirmRejectUser.custom_id})? They will be blocked from entering the workspace.` : ''}
+            confirmLabel="Reject user"
+            variant="danger"
+            onCancel={() => setConfirmRejectUser(null)}
+            onConfirm={() => confirmRejectUser && executeRejectUser(confirmRejectUser)}
+          />
+        </section>
+      )}
+
+      {activeTab === 'tutors' && (
+      <>
       <div className="section-head">
         <div>
           <h1 className="section-title">Tutor approvals</h1>
@@ -256,7 +451,7 @@ export default function SuperadminApprovals({ showToast }) {
 
       {appsError && (
         <ErrorBanner
-          message={`Applications could not be read: ${appsError}`}
+          message={appsError}
           onRetry={loadApplications}
           className="mb-4"
         />
@@ -264,7 +459,7 @@ export default function SuperadminApprovals({ showToast }) {
 
       {applications === null && !appsError && <div className="panel empty">Reading the applications…</div>}
 
-      {applications !== null && applications.length === 0 && (
+      {applications !== null && !appsError && applications.length === 0 && (
         <div className="panel flex flex-col items-start gap-2 border-t-8 border-t-gold px-6 py-10">
           <h2 className="font-display text-[20px] font-extrabold tracking-[-0.03em]">No pending applications.</h2>
           <p className="max-w-[52ch] text-[14px] text-muted-foreground">
@@ -544,7 +739,12 @@ export default function SuperadminApprovals({ showToast }) {
 
                 <section className="mt-6">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-display text-[17px] font-bold text-ink">Supporting files</h3>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-display text-[17px] font-bold text-ink">Supporting files</h3>
+                      <span className="inline-flex items-center gap-1 border border-emerald-600 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                        <Lock className="h-3 w-3" /> Encrypted & Verified
+                      </span>
+                    </div>
                     <span className="border-2 border-ink bg-gold px-2 py-0.5 text-[11px] font-bold">
                       {selectedDocs?.length ?? selectedApp.document_count ?? 0} / {MAX_APPLICATION_FILES}
                     </span>
@@ -706,6 +906,9 @@ export default function SuperadminApprovals({ showToast }) {
             </div>
           </form>
         </div>
+      )}
+
+      </>
       )}
 
       {stepUpPrompt && (
