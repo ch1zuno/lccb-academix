@@ -5,7 +5,7 @@ import {
   ShieldCheck, Users, Award, LogOut, Menu, X, Inbox, KeyRound, MessageSquare,
   User, WifiOff, ClipboardList,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { cn } from './lib/utils';
 import { usePageTitle, fmtManilaDateTime } from './lib/ux';
 import { Button } from './components/ui/button';
@@ -14,17 +14,19 @@ import api from './api';
 import { loadSession, saveSession, clearSession } from './authToken';
 import { supabase } from './lib/supabase';
 
-import Login from './screens/Login';
-import AccountDialog from './components/AccountDialog';
-import DemoSessionModal from './components/DemoSessionModal';
 import Avatar from './components/ui/Avatar';
 import Logo2D from './components/Logo2D';
 import SplashScreen from './components/SplashScreen';
 import { BookingDraftProvider } from './context/BookingDraftContext';
 import { ActiveSessionProvider } from './context/ActiveSessionContext';
+import { resolveAcademicSubjects } from './academicData';
 
-/* Route-level code splitting keeps the landing bundle small; each role only
- * downloads the workspace it can enter. */
+/* Route- and modal-level code splitting keeps the main entry chunk lean; each
+ * role only downloads the workspace and dialogs it actually opens. */
+const Login = React.lazy(() => import('./screens/Login'));
+const Onboarding = React.lazy(() => import('./screens/Onboarding'));
+const AcademicSetup = React.lazy(() => import('./screens/AcademicSetup'));
+const AccountDialog = React.lazy(() => import('./components/AccountDialog'));
 const SuperadminApprovals = React.lazy(() => import('./screens/SuperadminApprovals'));
 const LearnerWizard = React.lazy(() => import('./screens/LearnerWizard'));
 const Dashboard = React.lazy(() => import('./screens/Dashboard'));
@@ -40,24 +42,12 @@ const MyTutors = React.lazy(() => import('./screens/MyTutors'));
 const Tasks = React.lazy(() => import('./screens/Tasks'));
 const TaskDetail = React.lazy(() => import('./screens/TaskDetail'));
 
-/* Production builds hide the demo switcher unless VITE_DEMO_MODE=1. Local dev
- * keeps it on; VITE_DEMO_MODE=0 can disable it during a local production test. */
-const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === '1'
-  || (import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== '0');
-
 export const ROLE_LABELS = {
   superadmin: 'Superadmin (Dean)',
   faculty: 'Faculty / Advisor',
   tutor: 'Accredited Tutor',
   learner: 'Student (Learner)',
 };
-
-const DEMO_ROLES = [
-  { role: 'learner', loginId: 'TE-128' },
-  { role: 'tutor', loginId: 'TU-042' },
-  { role: 'faculty', loginId: 'b.tisuela@lccbacolod.edu.ph' },
-  { role: 'superadmin', loginId: 'l.betita.admin@lccbacolod.edu.ph' },
-];
 
 /* Which workspace actually owns each page. A direct URL (or a role switch made
  * while standing on a page) must never render another role's screen. */
@@ -66,8 +56,8 @@ const ROLE_ROUTES = {
   '/my-tutors': ['learner'],
   '/dashboard': ['learner', 'tutor', 'faculty', 'superadmin'],
   '/exam': ['learner', 'tutor'],
-  '/tutor-pending': ['learner'],
-  '/referral': ['faculty'],
+  '/tutor-pending': ['learner', 'tutor'],
+  '/referral': ['faculty', 'superadmin'],
   '/checkin': ['learner', 'tutor', 'faculty'],
   '/rewards': ['learner', 'tutor'],
   '/messages': ['learner', 'tutor'],
@@ -106,13 +96,16 @@ export default function App() {
   const [sessionExpiresAt, setSessionExpiresAt] = useState(() => initialSession.current?.expiresAt ?? null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const mobileCloseRef = useRef(null);
+  const mobileTabStripRef = useRef(null);
   const [toast, setToast] = useState(null);
   const [showNotifications, setShowNotifications] = useState(false);
-  const [showRoleMenu, setShowRoleMenu] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountTab, setAccountTab] = useState('profile');
-  const [showDemoModal, setShowDemoModal] = useState(false);
   const [role, setRole] = useState(user?.role ?? 'learner');
+  const [academicProfile, setAcademicProfile] = useState(null);
+  const [academicSubjects, setAcademicSubjects] = useState([]);
+  const [academicLoaded, setAcademicLoaded] = useState(false);
+  const [editingAcademic, setEditingAcademic] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const toastTimerRef = useRef(null);
@@ -172,6 +165,8 @@ export default function App() {
   };
 
   // Revalidate the persisted session against the API on boot.
+  // Only drop the session on explicit 401/403; transient cold-start timeouts
+  // or 5xx errors must not kick a signed-in user back to Login.
   useEffect(() => {
     const stored = loadSession();
     if (!stored?.user) return;
@@ -182,18 +177,22 @@ export default function App() {
         setSessionExpiresAt(exp ?? stored.expiresAt ?? null);
         saveSession(fresh, exp);
       })
-      .catch(() => {
-        clearSession();
-        setUser(null);
-        setSessionExpiresAt(null);
+      .catch((err) => {
+        if (err?.status === 401 || err?.status === 403) {
+          clearSession();
+          setUser(null);
+          setSessionExpiresAt(null);
+        } else {
+          showToast('Reconnecting to server — some data may take a moment to load.', 'error');
+        }
       });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     const onKey = (e) => {
       if (e.key !== 'Escape') return;
       setShowNotifications(false);
-      setShowRoleMenu(false);
       setMobileOpen(false);
     };
     window.addEventListener('keydown', onKey);
@@ -204,14 +203,12 @@ export default function App() {
   // and put keyboard focus on its close control.
   useEffect(() => {
     if (!mobileOpen) return undefined;
+    // overflow:hidden alone locks the page; touch-action:none on body also blocked the menu's own scroll.
     const previousOverflow = document.body.style.overflow;
-    const previousTouchAction = document.body.style.touchAction;
     document.body.style.overflow = 'hidden';
-    document.body.style.touchAction = 'none';
     mobileCloseRef.current?.focus();
     return () => {
       document.body.style.overflow = previousOverflow;
-      document.body.style.touchAction = previousTouchAction;
     };
   }, [mobileOpen]);
 
@@ -235,6 +232,46 @@ export default function App() {
   };
   useEffect(() => { if (user) refreshNotifications(); }, [user?.id]);
 
+  // Load saved academic profile for approved Learners only; skip entirely for Superadmin, Faculty, Tutor.
+  useEffect(() => {
+    if (!user || role !== 'learner' || (user.account_status && user.account_status !== 'approved')) {
+      setAcademicProfile(null);
+      setAcademicSubjects([]);
+      setAcademicLoaded(true);
+      setEditingAcademic(false);
+      return undefined;
+    }
+    let alive = true;
+    setAcademicLoaded(false);
+    const savedKey = `academix_academic_saved_${user.id}`;
+    api.get('/academic/profile')
+      .then((res) => {
+        if (!alive) return;
+        const p = res?.profile ?? null;
+        setAcademicProfile(p);
+        setAcademicSubjects(
+          Array.isArray(res?.subjects) && res.subjects.length > 0
+            ? res.subjects
+            : (p ? resolveAcademicSubjects(p) : []),
+        );
+        setAcademicLoaded(true);
+      })
+      .catch(() => {
+        if (!alive) return;
+        try {
+          const raw = localStorage.getItem(savedKey);
+          const localProfile = raw ? JSON.parse(raw) : null;
+          setAcademicProfile(localProfile);
+          setAcademicSubjects(localProfile ? resolveAcademicSubjects(localProfile) : []);
+        } catch {
+          setAcademicProfile(null);
+          setAcademicSubjects([]);
+        }
+        setAcademicLoaded(true);
+      });
+    return () => { alive = false; };
+  }, [user?.id, role, user?.account_status]);
+
   const finishSignOut = (expiredMessage = null) => {
     // Clearing the HttpOnly cookie requires a round trip; drop all local and
     // OAuth tokens immediately so no session persists on this device.
@@ -247,8 +284,10 @@ export default function App() {
     setSessionExpiresAt(null);
     setAccountOpen(false);
     setShowNotifications(false);
-    setShowRoleMenu(false);
     setMobileOpen(false);
+    setAcademicProfile(null);
+    setAcademicSubjects([]);
+    setEditingAcademic(false);
     navigate('/', { replace: true });
     if (expiredMessage) showToast(expiredMessage, 'error');
   };
@@ -319,30 +358,22 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, role]);
 
-  const switchDemoRole = async (rId, loginId) => {
-    try {
-      const { user: fresh, sessionExpiresAt: exp } = await api.post('/auth/login', { loginId, password: 'demo1234' });
-      saveSession(fresh, exp);
-      setUser(fresh);
-      setRole(fresh.role);
-      setSessionExpiresAt(exp ?? null);
-      setShowRoleMenu(false);
-      setMobileOpen(false);
-      navigate('/dashboard');
-      showToast(`Workspace switched — ${ROLE_LABELS[fresh.role] || fresh.role}`);
-    } catch (e) {
-      showToast(e.message || 'Switch failed', 'error');
-    }
-  };
-
   const signOut = () => finishSignOut();
 
+  const accountStatus = user?.account_status || 'approved';
+  const isPendingTutor = accountStatus === 'pending_approval' && role === 'tutor';
+
   const getNavItems = () => {
+    if (isPendingTutor) {
+      return [
+        { id: 'exam', label: 'Qualification exam', icon: BookOpen },
+      ];
+    }
     switch (role) {
       case 'superadmin':
         return [
           { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
-          { id: 'approvals', label: 'Tutor approvals', icon: ShieldCheck },
+          { id: 'approvals', label: 'Approvals', icon: ShieldCheck },
         ];
       case 'faculty':
         return [
@@ -366,7 +397,8 @@ export default function App() {
           { id: 'tasks', label: 'Tasks', icon: ClipboardList },
           { id: 'messages', label: 'Messages', icon: MessageSquare },
           { id: 'checkin', label: 'Session check-in', icon: Clock },
-          { id: 'exam', label: 'Become a tutor', icon: Award },
+          { id: 'rewards', label: 'Rewards catalog', icon: Award },
+          { id: 'exam', label: 'Become a tutor', icon: BookOpen },
         ];
       default:
         return [];
@@ -374,6 +406,12 @@ export default function App() {
   };
 
   const navItems = getNavItems();
+
+  // Keep the active mobile tab scrolled into view when navigating between screens.
+  useEffect(() => {
+    const activeEl = mobileTabStripRef.current?.querySelector('[aria-current="page"]');
+    activeEl?.scrollIntoView?.({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+  }, [activeTab, role]);
 
   const Wordmark = ({ compact = false }) => (
     <div className="flex flex-col items-start">
@@ -436,7 +474,80 @@ export default function App() {
       );
     }
 
-    return <Login onLogin={(freshUser, exp) => { setUser(freshUser); setRole(freshUser.role); setSessionExpiresAt(exp ?? null); showToast(`Welcome back, ${freshUser.name}.`); }} />;
+    return (
+      <React.Suspense fallback={<div className="grid min-h-dvh place-items-center bg-stone text-[14px] font-semibold text-ink">Loading LCCB Academix…</div>}>
+        <Login onLogin={(freshUser, exp) => {
+          setUser(freshUser);
+          setRole(freshUser.role);
+          setSessionExpiresAt(exp ?? null);
+          if (freshUser.account_status === 'pending_approval' && freshUser.role === 'tutor') {
+            navigate('/exam', { replace: true });
+          }
+          showToast(`Welcome, ${freshUser.name}.`);
+        }} />
+      </React.Suspense>
+    );
+  }
+
+  // Gate newly signed-in users into role selection / pending verification screens.
+  // Pending tutors enter the dashboard shell restricted solely to the Qualification Exam tab.
+  if (
+    accountStatus === 'onboarding'
+    || accountStatus === 'rejected'
+    || (accountStatus === 'pending_approval' && role !== 'tutor')
+  ) {
+    return (
+      <React.Suspense fallback={<div className="grid min-h-dvh place-items-center bg-stone text-[14px] font-semibold text-ink">Loading account setup…</div>}>
+        <Onboarding
+          user={user}
+          onSignOut={signOut}
+          showToast={showToast}
+          onComplete={(freshUser, exp) => {
+            setUser(freshUser);
+            setRole(freshUser.role);
+            setSessionExpiresAt(exp ?? null);
+            if (freshUser.account_status === 'pending_approval' && freshUser.role === 'tutor') {
+              navigate('/exam', { replace: true });
+              showToast('Complete the qualification exam and upload your documents for approval.');
+            } else if (freshUser.account_status === 'approved') {
+              navigate('/dashboard', { replace: true });
+              showToast('Your account is approved. Welcome to LCCB Academix!');
+            } else {
+              showToast('Details submitted. Awaiting superadmin verification.');
+            }
+          }}
+        />
+      </React.Suspense>
+    );
+  }
+
+  // Learner first sign-in academic setup (or when reopened from Account tab).
+  if (role === 'learner' && (!academicLoaded || !academicProfile || editingAcademic)) {
+    if (!academicLoaded) {
+      return (
+        <div className="grid min-h-dvh place-items-center bg-stone text-[14px] font-semibold text-ink">
+          Loading academic profile…
+        </div>
+      );
+    }
+    return (
+      <React.Suspense fallback={<div className="grid min-h-dvh place-items-center bg-stone text-[14px] font-semibold text-ink">Loading academic setup…</div>}>
+        <AcademicSetup
+          user={user}
+          initialProfile={academicProfile}
+          isEditing={editingAcademic}
+          onCancelEdit={() => setEditingAcademic(false)}
+          onSignOut={signOut}
+          showToast={showToast}
+          onSaved={(saved, subjects) => {
+            setAcademicProfile(saved);
+            setAcademicSubjects(subjects || []);
+            setEditingAcademic(false);
+            navigate('/dashboard', { replace: true });
+          }}
+        />
+      </React.Suspense>
+    );
   }
 
   const NavList = ({ onNavigate }) => (
@@ -485,7 +596,7 @@ export default function App() {
   );
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[90] focus:border-2 focus:border-ink focus:bg-gold focus:px-4 focus:py-2.5 focus:text-[13px] focus:font-bold focus:text-ink focus:shadow-[4px_4px_0_var(--color-ink)]"
@@ -540,64 +651,52 @@ export default function App() {
         </div>
       </header>
 
+      {/* Horizontally scrollable mobile workspace tabs */}
+      {navItems.length > 1 && (
+        <nav
+          ref={mobileTabStripRef}
+          aria-label="Workspace navigation"
+          className="tab-strip sticky top-[var(--app-header-h)] z-20 border-b-2 border-ink bg-paper px-[max(var(--page-pad),env(safe-area-inset-left))] py-2 lg:hidden"
+        >
+          {navItems.map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigate(`/${item.id}`)}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'inline-flex min-h-[40px] items-center gap-1.5 border-2 px-3 py-1.5 text-[13px] font-bold transition-[background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97]',
+                  active
+                    ? 'border-ink bg-gold text-ink shadow-[2px_2px_0_var(--color-ink)]'
+                    : 'border-ink/25 bg-surface-quiet text-ink/85',
+                )}
+              >
+                <item.icon className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                <span>{item.label}</span>
+                {item.id === 'messages' && unreadMessages > 0 && (
+                  <span className="num ml-0.5 grid h-4 min-w-4 place-items-center border border-ink bg-paper px-1 text-[11px] leading-none text-ink">
+                    {unreadMessages}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      )}
+
       <div className="flex">
         {/* Desktop sidebar */}
         <aside className="sticky top-0 hidden h-[100vh] h-[100dvh] w-[264px] shrink-0 flex-col overflow-hidden border-r-2 border-ink bg-surface-sidebar px-3 py-4 lg:flex">
           <div className="shrink-0 px-2 pb-4"><Wordmark /></div>
 
-          {DEMO_MODE ? (
-            <div className="relative shrink-0 px-2 pb-4">
-              <button
-                onClick={() => setShowRoleMenu(v => !v)}
-                className="flex w-full items-center justify-between border-2 border-ink bg-paper px-3 py-2 text-left shadow-[3px_3px_0_var(--color-ink)] transition-[transform,box-shadow] hover:-translate-y-px hover:shadow-[4px_4px_0_var(--color-ink)]"
-                aria-expanded={showRoleMenu}
-              >
-                <div>
-                  <p className="text-[11px] font-semibold uppercase leading-tight tracking-[0.04em] text-muted-foreground">Demo workspace</p>
-                  <p className="mt-0.5 text-[13px] font-bold leading-tight">{ROLE_LABELS[role]}</p>
-                </div>
-                <ChevronDown className={cn('h-4 w-4 transition-transform', showRoleMenu && 'rotate-180')} strokeWidth={2.2} />
-              </button>
-              <AnimatePresence>
-                {showRoleMenu && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.12 }}
-                    className="absolute left-2 right-2 top-full z-40 mt-1.5 border-2 border-ink bg-paper shadow-[5px_5px_0_var(--color-ink)]"
-                  >
-                    {DEMO_ROLES.map(({ role: rId, loginId }) => (
-                      <button
-                        key={rId}
-                        onClick={() => switchDemoRole(rId, loginId)}
-                        className={cn(
-                          'flex w-full items-center justify-between border-b border-ink/15 px-3 py-2.5 text-left text-[13px] last:border-b-0 hover:bg-gold',
-                          role === rId && 'bg-surface-highlight font-bold'
-                        )}
-                      >
-                        <span>{ROLE_LABELS[rId]}</span>
-                        {role === rId && <Check className="h-4 w-4" strokeWidth={2.4} />}
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-              <button
-                type="button"
-                onClick={() => setShowDemoModal(true)}
-                className="mt-2 flex w-full items-center justify-center gap-1.5 border-2 border-ink bg-gold px-2.5 py-1.5 text-[11px] font-black uppercase tracking-wider text-ink shadow-[2px_2px_0_var(--color-ink)] transition-[transform,box-shadow] hover:-translate-y-px hover:shadow-[3px_3px_0_var(--color-ink)] active:translate-y-0"
-              >
-                <span className="text-[12px]">⚡</span>
-                <span>Quick Demo Session</span>
-              </button>
-            </div>
-          ) : (
-            <div className="shrink-0 px-2 pb-4">
-              <p className="group-label uppercase tracking-[0.04em]">Role</p>
-              <p className="mt-1 text-[14px] font-bold leading-tight">{ROLE_LABELS[role]}</p>
-            </div>
-          )}
+          <div className="shrink-0 px-2 pb-4">
+            <p className="group-label uppercase tracking-[0.04em]">Role</p>
+            <p className="mt-1 text-[14px] font-bold leading-tight">
+              {isPendingTutor ? 'Tutor Applicant' : ROLE_LABELS[role]}
+            </p>
+          </div>
 
           <div className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5"><NavList /></div>
 
@@ -654,19 +753,32 @@ export default function App() {
           className="min-w-0 flex-1 focus:outline-none"
         >
           <div className="mx-auto w-full min-w-0 max-w-[1360px] px-[max(var(--page-pad),env(safe-area-inset-left))] pb-[calc(3rem+env(safe-area-inset-bottom))] pt-4 sm:px-8 sm:pt-6 lg:px-10 lg:pt-8">
-            <AnimatePresence mode="wait">
+            {isPendingTutor && (
+              <div className="mb-5 border-2 border-ink bg-gold/30 px-4 py-3 text-[13px] font-semibold text-ink shadow-[3px_3px_0_var(--color-ink)]">
+                Account pending superadmin approval — complete your qualification exam and upload your supporting documents to unlock all tutor dashboard tabs.
+              </div>
+            )}
+            {/* Tab switches are high-frequency: no exit phase, quick ease-out enter only. */}
+            <AnimatePresence initial={false}>
               <motion.div
                 key={activeTab + role}
-                initial={{ opacity: 0, y: 5 }}
+                initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.16 }}
+                transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
                 className="min-h-[calc(100dvh-7rem)]"
               >
                 <React.Suspense fallback={<div className="panel panel-pad space-y-3"><div className="skeleton h-6 w-40" /><div className="skeleton h-4 w-56" /><div className="skeleton h-32 w-full" /></div>}>
                   <Routes location={location} key={location.pathname}>
+                  {isPendingTutor ? (
+                    <>
+                      <Route path="/exam" element={<TutorExam showToast={showToast} user={user} />} />
+                      <Route path="/tutor-pending" element={<TutorApplicant showToast={showToast} user={user} />} />
+                      <Route path="*" element={<Navigate to="/exam" replace />} />
+                    </>
+                  ) : (
+                    <>
                   <Route path="/" element={<Navigate to="/dashboard" replace />} />
-                  <Route path="/wizard" element={gate('/wizard', <LearnerWizard user={user} showToast={showToast} />)} />
+                  <Route path="/wizard" element={gate('/wizard', <LearnerWizard user={user} showToast={showToast} academicSubjects={academicSubjects} />)} />
                   <Route path="/my-tutors" element={gate('/my-tutors', <MyTutors showToast={showToast} />)} />
                   <Route path="/dashboard" element={gate('/dashboard', <Dashboard role={role} user={user} showToast={showToast} />)} />
                   <Route path="/exam" element={gate('/exam', <TutorExam showToast={showToast} user={user} />)} />
@@ -732,6 +844,8 @@ export default function App() {
                       </div>
                     )}
                   />
+                    </>
+                  )}
                   </Routes>
                 </React.Suspense>
               </motion.div>
@@ -768,53 +882,12 @@ export default function App() {
 
             {/* Scrollable nav list */}
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-5">
-              {DEMO_MODE ? (
-                <>
-                  <button
-                    onClick={() => setShowRoleMenu(v => !v)}
-                    className="mb-5 flex min-h-[44px] w-full items-center justify-between border-2 border-ink bg-paper px-3 py-2.5 text-left shadow-[3px_3px_0_var(--color-ink)]"
-                  >
-                    <div>
-                      <p className="text-[12px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">Demo workspace</p>
-                      <p className="mt-1 text-[14px] font-bold">{ROLE_LABELS[role]}</p>
-                    </div>
-                    <ChevronDown className="h-4 w-4" strokeWidth={2.2} />
-                  </button>
-                  {showRoleMenu && (
-                    <div className="mb-5 -mt-3 border-2 border-ink bg-paper shadow-[4px_4px_0_var(--color-ink)]">
-                      {DEMO_ROLES.map(({ role: rId, loginId }) => (
-                        <button
-                          key={rId}
-                          onClick={() => switchDemoRole(rId, loginId)}
-                          className={cn(
-                            'flex min-h-[44px] w-full items-center justify-between border-b border-ink/15 px-3 py-2.5 text-left text-[13px] last:border-b-0 hover:bg-gold',
-                            role === rId && 'bg-surface-highlight font-bold'
-                          )}
-                        >
-                          <span>{ROLE_LABELS[rId]}</span>
-                          {role === rId && <Check className="h-4 w-4" strokeWidth={2.4} />}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowDemoModal(true);
-                      setMobileOpen(false);
-                    }}
-                    className="mb-5 flex min-h-[44px] w-full items-center justify-center gap-2 border-2 border-ink bg-gold px-3 py-2.5 text-[13px] font-black uppercase tracking-wider text-ink shadow-[3px_3px_0_var(--color-ink)] transition-transform hover:-translate-y-px active:translate-y-0"
-                  >
-                    <span className="text-[14px]">⚡</span>
-                    <span>Quick Demo Session</span>
-                  </button>
-                </>
-              ) : (
-                <div className="mb-5">
-                  <p className="group-label uppercase tracking-[0.04em]">Workspace</p>
-                  <p className="mt-1.5 text-[14px] font-bold">{ROLE_LABELS[role]}</p>
-                </div>
-              )}
+              <div className="mb-5">
+                <p className="group-label uppercase tracking-[0.04em]">Workspace</p>
+                <p className="mt-1.5 text-[14px] font-bold">
+                  {isPendingTutor ? 'Tutor Applicant' : ROLE_LABELS[role]}
+                </p>
+              </div>
               <NavList onNavigate={() => setMobileOpen(false)} />
             </div>
 
@@ -869,11 +942,11 @@ export default function App() {
               onClick={() => setShowNotifications(false)}
             />
             <motion.div
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.14 }}
-              className="fixed right-4 top-20 z-50 w-[min(390px,calc(100vw-2rem))] border-2 border-ink bg-paper shadow-[6px_6px_0_var(--color-ink)] lg:right-8 lg:top-8"
+              initial={{ opacity: 0, y: -6, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.96 }}
+              transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+              className="fixed right-4 top-20 z-50 w-[min(390px,calc(100vw-2rem))] origin-top-right border-2 border-ink bg-paper shadow-[6px_6px_0_var(--color-ink)] lg:right-8 lg:top-8"
             >
               <div className="flex items-center justify-between border-b-2 border-ink bg-gold px-4 py-3 text-ink">
                 <div>
@@ -938,40 +1011,37 @@ export default function App() {
       </AnimatePresence>
 
       {accountOpen && (
-        <AccountDialog
-          user={user}
-          initialTab={accountTab}
-          onClose={() => setAccountOpen(false)}
-          onSignOut={signOut}
-          showToast={showToast}
-          onUserUpdated={(fresh) => {
-            setUser(fresh);
-            setRole(fresh.role);
-          }}
-        />
-      )}
-
-      {showDemoModal && (
-        <DemoSessionModal
-          isOpen={showDemoModal}
-          onClose={() => setShowDemoModal(false)}
-          user={user}
-          role={role}
-          showToast={showToast}
-        />
+        <React.Suspense fallback={null}>
+          <AccountDialog
+            user={user}
+            initialTab={accountTab}
+            academicProfile={academicProfile}
+            onEditAcademic={() => {
+              setAccountOpen(false);
+              setEditingAcademic(true);
+            }}
+            onClose={() => setAccountOpen(false)}
+            onSignOut={signOut}
+            showToast={showToast}
+            onUserUpdated={(fresh) => {
+              setUser(fresh);
+              setRole(fresh.role);
+            }}
+          />
+        </React.Suspense>
       )}
 
       {/* Toast */}
       <AnimatePresence>
         {toast && (
           <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 6 }}
-            transition={{ duration: 0.18 }}
+            initial={{ opacity: 0, y: 8, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.97 }}
+            transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
             role="status"
             className={cn(
-              'fixed bottom-5 right-5 z-[60] flex max-w-[min(430px,calc(100vw-2rem))] items-center gap-2.5 border-2 border-ink px-3.5 py-3 text-ink shadow-[5px_5px_0_var(--color-ink)]',
+              'fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-[60] flex max-w-[min(430px,calc(100vw-2rem))] items-center gap-2.5 border-2 border-ink px-3.5 py-3 text-ink shadow-[5px_5px_0_var(--color-ink)] sm:right-5',
               toast.type === 'error' ? 'bg-surface-alert text-destructive' : 'bg-gold text-ink'
             )}
           >
@@ -997,6 +1067,6 @@ export default function App() {
       )}
       </ActiveSessionProvider>
       </BookingDraftProvider>
-    </>
+    </MotionConfig>
   );
 }
