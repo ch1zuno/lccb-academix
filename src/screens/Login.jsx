@@ -394,7 +394,12 @@ export default function LandingPage({ onLogin }) {
   useEffect(() => {
     const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (event === 'SIGNED_IN' && session?.user) {
-        if (session.provider_token) {
+        if (session.access_token) {
+          await completeGoogleAuth({
+            supabaseAccessToken: session.access_token,
+            ...(session.provider_token ? { accessToken: session.provider_token } : {}),
+          });
+        } else if (session.provider_token) {
           await completeGoogleAuth({ accessToken: session.provider_token });
         } else if (session.user.email) {
           await completeGoogleAuth({
