@@ -240,7 +240,7 @@ router.post('/sessions/demo-boot', requireAuth, async (req, res, next) => {
         durationHours,
         startedAt: status === 'in-progress' ? now : undefined,
       });
-      const sessionCode = `SES-${String(Date.now()).slice(-6)}`;
+      const sessionCode = `SES-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
       const startedAt = status === 'in-progress' ? now.toISOString() : null;
 
       const { rows: sessionRows } = await client.query(
