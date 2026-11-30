@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
-import { query } from '../db.js';
+import { query, isTransientDbError } from '../db.js';
 import { config } from '../config.js';
 import {
   requestToken,
@@ -56,8 +56,15 @@ function unauthorized(res, msg = 'Unauthorized') {
 export async function authenticateRequest(req) {
   const token = requestToken(req);
   if (!token) return { error: 'Missing session' };
+
+  let payload;
   try {
-    const payload = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
+    payload = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
+  } catch {
+    return { error: 'Invalid or expired token' };
+  }
+
+  try {
     const { rows } = await query(
       `SELECT id, custom_id, name, email, role, avatar, program, department, title,
               is_verified, token_version, totp_enabled, suspended_at, last_active_at,
@@ -91,14 +98,25 @@ export async function authenticateRequest(req) {
       authIat: payload.iat ?? null,
       authMfa: Boolean(payload.mfa),
     };
-  } catch {
-    return { error: 'Invalid or expired token' };
+  } catch (err) {
+    console.error('[auth/db] user lookup failed:', err?.code || '', err?.message || err);
+    return {
+      status: isTransientDbError(err) ? 503 : 500,
+      error: isTransientDbError(err)
+        ? 'Database temporarily unavailable — please retry.'
+        : 'Internal server error',
+    };
   }
 }
 
 export const requireAuth = async (req, res, next) => {
   const result = await authenticateRequest(req);
-  if (result.error) return unauthorized(res, result.error);
+  if (result.error) {
+    if (result.status && result.status >= 500) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    return unauthorized(res, result.error);
+  }
   req.user = result.user;
   req.authExp = result.authExp;
   req.authIat = result.authIat;
