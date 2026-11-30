@@ -19,7 +19,7 @@ import {
   Award,
 } from 'lucide-react';
 import api from '../api';
-import { usePageTitle } from '../lib/ux';
+import { usePageTitle, friendlyError } from '../lib/ux';
 import { findMockMentorById } from '../data';
 
 const ROLE_META = {
@@ -157,6 +157,37 @@ export default function TutorProfile({ currentUser, onEditProfile, showToast }) 
     );
   }
 
+  // Error State (check before !profile so 500/network errors are not misreported as Not Found)
+  if (error && error !== 'not_found') {
+    return (
+      <div className="mx-auto w-full max-w-[720px] py-8">
+        <div role="alert" className="border-2 border-ink bg-paper p-8 text-center text-ink shadow-[4px_4px_0_var(--color-ink)]">
+          <p className="text-[14px] font-bold text-destructive">
+            {friendlyError(error, 'We could not load this profile right now. Try again.', { forceGeneric: true })}
+          </p>
+          <Button
+            className="mt-4 min-h-[44px]"
+            onClick={() => {
+              setLoading(true);
+              setError(null);
+              api.get(`/users/${id}/public`)
+                .catch((firstErr) => (firstErr?.status === 404 ? api.get(`/tutors/${id}`) : Promise.reject(firstErr)))
+                .then(res => {
+                  setProfile(res.profile);
+                  setTargetUserId(res.userId || res.tutorId || null);
+                  setTargetCustomId(res.customId || null);
+                  setLoading(false);
+                })
+                .catch(err => { setError(err?.status === 404 ? 'not_found' : err); setLoading(false); });
+            }}
+          >
+            Retry
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   // Not Found State (unknown ID)
   if (error === 'not_found' || !profile) {
     return (
@@ -183,35 +214,6 @@ export default function TutorProfile({ currentUser, onEditProfile, showToast }) 
               </Button>
             )}
           </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Error State
-  if (error) {
-    return (
-      <div className="mx-auto w-full max-w-[720px] py-8">
-        <div className="border-2 border-ink bg-paper p-8 text-center text-ink shadow-[4px_4px_0_var(--color-ink)]">
-          <p className="text-[14px] font-bold text-destructive">Error: {error}</p>
-          <Button
-            className="mt-4 min-h-[44px]"
-            onClick={() => {
-              setLoading(true);
-              setError(null);
-              api.get(`/users/${id}/public`)
-                .catch(() => api.get(`/tutors/${id}`))
-                .then(res => {
-                  setProfile(res.profile);
-                  setTargetUserId(res.userId || res.tutorId || null);
-                  setTargetCustomId(res.customId || null);
-                  setLoading(false);
-                })
-                .catch(err => { setError(err.message || 'Error'); setLoading(false); });
-            }}
-          >
-            Retry
-          </Button>
         </div>
       </div>
     );
