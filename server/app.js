@@ -6,6 +6,7 @@ import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
 import { config } from './config.js';
 import { query } from './db.js';
+import { isR2Configured } from './lib/storage.js';
 import { runAcademicSeed } from './scripts/seed-academic.js';
 // Pre-load error middleware so unhandled API errors stay JSON.
 import fs from 'node:fs';
@@ -19,53 +20,63 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distPath = path.resolve(__dirname, '../dist');
 const migrationsDir = path.resolve(__dirname, '../db/migrations');
 
-let migrationCheckRan = false;
-/** One-shot startup runner: applies pending SQL migrations & seeds academic catalog if empty. */
+let migrationsComplete = false;
+let migrationInFlight = null;
+/** Single-flight startup runner: applies pending SQL migrations & seeds academic catalog if empty.
+ *  If a cold-start attempt fails (e.g., sleeping Supabase DB), clears the in-flight lock so the next request retries. */
 export async function runPendingMigrations() {
-  if (migrationCheckRan) return;
-  migrationCheckRan = true;
-  try {
-    await query(`CREATE TABLE IF NOT EXISTS schema_migrations (
-      filename text PRIMARY KEY,
-      applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`);
-    const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
-    const { rows } = await query('SELECT filename FROM schema_migrations');
-    const applied = new Set(rows.map((r) => r.filename));
-    const pending = files.filter((f) => !applied.has(f));
-    for (const file of pending) {
-      try {
-        const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
-        const beginIdx = sql.search(/^\s*BEGIN\s*;/im);
-        if (beginIdx > 0 && /ALTER\s+TYPE\b[\s\S]*?\bADD\s+VALUE\b/i.test(sql.slice(0, beginIdx))) {
-          const preamble = sql.slice(0, beginIdx);
-          const body = sql.slice(beginIdx);
-          for (const stmt of preamble.split(';')) {
-            const clean = stmt.replace(/--[^\r\n]*/g, '').trim();
-            if (clean) await query(clean);
+  if (migrationsComplete) return;
+  if (migrationInFlight) return migrationInFlight;
+  migrationInFlight = (async () => {
+    try {
+      await query(`CREATE TABLE IF NOT EXISTS schema_migrations (
+        filename text PRIMARY KEY,
+        applied_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`);
+      const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
+      const { rows } = await query('SELECT filename FROM schema_migrations');
+      const applied = new Set(rows.map((r) => r.filename));
+      const pending = files.filter((f) => !applied.has(f));
+      let hadFailure = false;
+      for (const file of pending) {
+        try {
+          const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
+          const beginIdx = sql.search(/^\s*BEGIN\s*;/im);
+          if (beginIdx > 0 && /ALTER\s+TYPE\b[\s\S]*?\bADD\s+VALUE\b/i.test(sql.slice(0, beginIdx))) {
+            const preamble = sql.slice(0, beginIdx);
+            const body = sql.slice(beginIdx);
+            for (const stmt of preamble.split(';')) {
+              const clean = stmt.replace(/--[^\r\n]*/g, '').trim();
+              if (clean) await query(clean);
+            }
+            await query(body);
+          } else {
+            await query(sql);
           }
-          await query(body);
-        } else {
-          await query(sql);
+          await query('INSERT INTO schema_migrations (filename) VALUES ($1) ON CONFLICT DO NOTHING', [file]);
+          console.log(`[db] Applied migration: ${file}`);
+        } catch (err) {
+          hadFailure = true;
+          console.error(`[db] Migration ${file} failed:`, err.message);
         }
-        await query('INSERT INTO schema_migrations (filename) VALUES ($1) ON CONFLICT DO NOTHING', [file]);
-        console.log(`[db] Applied migration: ${file}`);
-      } catch (err) {
-        console.error(`[db] Migration ${file} failed:`, err.message);
       }
-    }
-    // Seed academic curriculum catalog automatically on first boot after migration 026
-    const lvlCheck = await query(`SELECT to_regclass('public.education_levels') AS tbl`);
-    if (lvlCheck.rows[0]?.tbl) {
-      const cnt = await query('SELECT COUNT(*)::int AS c FROM education_levels');
-      if ((cnt.rows[0]?.c || 0) === 0) {
-        const res = await runAcademicSeed();
-        console.log(`[db] Seeded academic curriculum (${res.insertedCsv} college entries).`);
+      // Seed academic curriculum catalog automatically on first boot after migration 026
+      const lvlCheck = await query(`SELECT to_regclass('public.education_levels') AS tbl`);
+      if (lvlCheck.rows[0]?.tbl) {
+        const cnt = await query('SELECT COUNT(*)::int AS c FROM education_levels');
+        if ((cnt.rows[0]?.c || 0) === 0) {
+          const res = await runAcademicSeed();
+          console.log(`[db] Seeded academic curriculum (${res.insertedCsv} college entries).`);
+        }
       }
+      if (!hadFailure) migrationsComplete = true;
+    } catch (e) {
+      console.error('[db] Auto-migration error:', e.message);
+    } finally {
+      migrationInFlight = null;
     }
-  } catch (e) {
-    console.error('[db] Auto-migration error:', e.message);
-  }
+  })();
+  return migrationInFlight;
 }
 
 export const warnPendingMigrations = runPendingMigrations;
@@ -154,7 +165,7 @@ const loginLimiter = rateLimit({
 app.use('/api/auth/login', loginLimiter);
 app.use('/api/auth/google', loginLimiter);
 app.use('/api', (_req, _res, next) => {
-  if (!migrationCheckRan) warnPendingMigrations().catch(() => {});
+  if (!migrationsComplete) runPendingMigrations().catch(() => {});
   next();
 });
 app.use('/api', routes);
@@ -181,6 +192,8 @@ app.get('/api/health', async (_req, res) => {
       ok: true,
       database: 'up',
       demoMode: config.demoMode,
+      r2Configured: isR2Configured(),
+      supabaseAuthConfigured: Boolean(config.supabaseUrl && config.supabaseAnonKey),
       migration,
       pendingMigrations,
       latencyMs: Date.now() - started,
