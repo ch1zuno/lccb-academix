@@ -103,8 +103,17 @@ export default function Messages({ user, showToast, onRead }) {
       })
       .catch((e) => {
         if (cancelled) return;
-        setMessages([]);
-        showToastRef.current?.(e.message || 'Could not load messages', 'error');
+        setMessages((prev) => {
+          if (prev === null) {
+            showToastRef.current?.(
+              e?.status >= 500 || e?.status === 0 ? 'Could not load messages. Try again.' : (e?.message || 'Could not load messages'),
+              'error',
+            );
+            return [];
+          }
+          // Keep existing thread visible during transient background poll errors.
+          return prev;
+        });
       });
     load();
     const timer = setInterval(() => {
@@ -273,6 +282,7 @@ export default function Messages({ user, showToast, onRead }) {
               >
                 <div className="min-w-0 flex-1">
                   <textarea
+                    aria-label="Write a message"
                     value={draft}
                     onChange={(event) => setDraft(event.target.value.slice(0, MAX_BODY))}
                     onKeyDown={(event) => {
