@@ -130,6 +130,7 @@ CREATE TABLE IF NOT EXISTS student_academic_profiles (
   )
 );
 
+DROP TRIGGER IF EXISTS set_updated_at_student_academic_profiles ON student_academic_profiles;
 CREATE TRIGGER set_updated_at_student_academic_profiles
   BEFORE UPDATE ON student_academic_profiles
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
