@@ -158,7 +158,14 @@ VALUES
 -- Numeric duration is what the ledger sums; keep it in step with the label.
 UPDATE sessions
 SET duration_hours = NULLIF(regexp_replace(duration, '[^0-9.]', '', 'g'), '')::numeric
-WHERE duration_hours IS NULL AND duration IS NOT NULL;
+WHERE duration IS NOT NULL;
+
+-- Physical campus room locations are face-to-face sessions linked to campus_venues.
+UPDATE sessions s
+SET mode = 'face_to_face',
+    venue_id = v.id
+FROM campus_venues v
+WHERE s.location = v.name;
 
 -- Explicit Asia/Manila cutoffs and historical completion metadata
 UPDATE sessions
