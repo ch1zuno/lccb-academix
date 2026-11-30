@@ -4,8 +4,8 @@ One page for rehearsals and showtime. Everything here is non-destructive:
 `demo:stage` only **adds** showcase records through the public API, and
 `demo:check` is read-only.
 
-- **Live**: <https://lccb-academix.vercel.app> (API on the same origin, `/api`)
-- **Local**: `npm run start` → Vite on <http://localhost:5173>, API on <http://localhost:4000/api>
+- **Live**: <https://academix.onrender.com> (API + WebSockets + SPA on the same origin)
+- **Local**: `npm run dev:all` → Vite on <http://localhost:5173>, API on <http://localhost:4000/api>
 - **Presentation assets**: this file, `demo:stage`, `demo:check`.
 
 ## Accounts (password `demo1234`)
@@ -24,23 +24,15 @@ with `VITE_DEMO_MODE=1`; local dev turns it on automatically.
 
 ## 15 minutes before
 
-1. Confirm the Vercel project has `DATABASE_URL`, `JWT_SECRET` and
-   `FRONTEND_ORIGIN` set (Project → Settings → Environment Variables), then
-   redeploy if you just added them. **For a hosted demo also set
-   `DEMO_MODE=1` and `VITE_DEMO_MODE=1`.** Without them the production build
-   hides the role switcher and the API rejects `demo1234` by design.
+1. Confirm the Render service has `DATABASE_URL`, `JWT_SECRET`, `RECORDS_ENCRYPTION_KEY`, `TOTP_ENCRYPTION_KEY`, `JITSI_ROOM_SECRET`, `R2_*`, and `FRONTEND_ORIGIN` set (Render Dashboard → Environment), then redeploy if you just added them. **For a hosted demo also set `DEMO_MODE=1` and `VITE_DEMO_MODE=1`.** Without them the production build hides the role switcher and the API rejects `demo1234` by design.
 
-   **After this release:** run `npm run db:migrate` once against the hosted
-   database (with its `DATABASE_URL` set). Migration 004 adds
-   `application_documents`; migration 005 adds token revocation, the exam
-   clock, booking/application guards, and the audit log. Without 004/005,
-   uploads, approvals, and audit reads fail even when the env vars are in place.
+   **After any release:** `render.yaml` runs `npm run db:migrate` automatically during deploy (`preDeployCommand`). You can also run `npm run db:migrate` manually against the hosted `DATABASE_URL` and confirm `GET /api/health` reports `"pendingMigrations": 0`.
 2. Stage the showcase data and run the readiness gate:
 
    ```powershell
-   $env:DEMO_API_BASE="https://lccb-academix.vercel.app"
+   $env:DEMO_API_BASE="https://academix.onrender.com"
    npm run demo:stage
-   npm run demo:check -- https://lccb-academix.vercel.app --warm
+   npm run demo:check -- https://academix.onrender.com --warm
    ```
 
    Locally (repeatable, free):
