@@ -39,6 +39,10 @@ CREATE TABLE users (
   totp_recovery_hashes jsonb,
   suspended_at timestamptz,
   suspended_reason text,
+  account_status text NOT NULL DEFAULT 'approved' CHECK (account_status IN ('onboarding', 'pending_approval', 'approved', 'rejected')),
+  requested_role user_role,
+  birthdate date,
+  rejection_reason text,
   last_active_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -66,7 +70,7 @@ CREATE TABLE referrals (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   referral_code text UNIQUE,
   learner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  faculty_id uuid NOT NULL REFERENCES users(id) ON DELETE SET NULL,
+  faculty_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   assigned_tutor_id uuid REFERENCES users(id) ON DELETE SET NULL,
   subject_id uuid NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
   topic text NOT NULL,
@@ -139,7 +143,8 @@ CREATE TABLE session_check_ins (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   method check_in_method NOT NULL,
   check_in_time timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT uq_session_check_ins_pair UNIQUE (session_id, user_id)
 );
 
 CREATE TABLE exam_questions (
@@ -217,12 +222,32 @@ CREATE TABLE application_documents (
   file_name text NOT NULL,
   mime_type text NOT NULL,
   size_bytes int NOT NULL CHECK (size_bytes > 0),
+  encrypted_size_bytes int,
+  is_encrypted boolean NOT NULL DEFAULT false,
+  sha256_hash text,
   data bytea,
   r2_key text,
   r2_url text,
   created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX idx_application_documents_r2_key ON application_documents(r2_key);
+
+CREATE TABLE referral_documents (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  referral_id uuid NOT NULL REFERENCES referrals(id) ON DELETE CASCADE,
+  uploader_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  file_name text NOT NULL,
+  mime_type text NOT NULL,
+  size_bytes int NOT NULL CHECK (size_bytes > 0),
+  encrypted_size_bytes int,
+  is_encrypted boolean NOT NULL DEFAULT true,
+  sha256_hash text,
+  data bytea,
+  r2_key text,
+  created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_referral_documents_referral ON referral_documents(referral_id);
+CREATE INDEX idx_referral_documents_r2_key ON referral_documents(r2_key);
 
 CREATE TABLE points_ledger (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -241,6 +266,9 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER points_ledger_append_only
   BEFORE UPDATE OR DELETE ON points_ledger
   FOR EACH ROW EXECUTE FUNCTION forbid_ledger_change();
+CREATE TRIGGER points_ledger_no_truncate
+  BEFORE TRUNCATE ON points_ledger
+  FOR EACH STATEMENT EXECUTE FUNCTION forbid_ledger_change();
 
 CREATE TABLE check_in_tokens (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -336,11 +364,23 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER audit_log_append_only
   BEFORE UPDATE OR DELETE ON audit_log
   FOR EACH ROW EXECUTE FUNCTION forbid_audit_change();
+CREATE TRIGGER audit_log_no_truncate
+  BEFORE TRUNCATE ON audit_log
+  FOR EACH STATEMENT EXECUTE FUNCTION forbid_audit_change();
 
-CREATE VIEW user_wallet_balances AS
+CREATE VIEW user_wallet_balances WITH (security_invoker = true) AS
 SELECT user_id, COALESCE(SUM(amount), 0) AS balance
 FROM points_ledger
 GROUP BY user_id;
+
+CREATE UNIQUE INDEX uq_users_lower_email ON users(LOWER(email));
+CREATE UNIQUE INDEX uq_users_lower_custom_id ON users(LOWER(custom_id)) WHERE custom_id IS NOT NULL;
+CREATE INDEX idx_sessions_tutor_date_created ON sessions(tutor_id, date DESC, created_at DESC);
+CREATE INDEX idx_sessions_learner_date_created ON sessions(learner_id, date DESC, created_at DESC);
+CREATE INDEX idx_sessions_learner_subject_active ON sessions(learner_id, subject_id, date DESC, created_at DESC) WHERE status <> 'cancelled';
+CREATE INDEX idx_referrals_faculty_created ON referrals(faculty_id, created_at DESC);
+CREATE INDEX idx_referrals_learner_created ON referrals(learner_id, created_at DESC);
+CREATE INDEX idx_tutor_applications_user_created ON tutor_applications(user_id, created_at DESC);
 
 CREATE INDEX idx_users_role ON users(role);
 CREATE INDEX idx_users_email ON users(email);
@@ -495,13 +535,7 @@ CREATE TABLE IF NOT EXISTS task_attachments (
 CREATE INDEX IF NOT EXISTS idx_task_attachments_task ON task_attachments (task_id, created_at ASC);
 CREATE INDEX IF NOT EXISTS idx_task_attachments_assignment ON task_attachments (assignment_id, created_at ASC);
 
--- ── Real session call durations and start/end timestamps ──
-ALTER TABLE sessions
-  ADD COLUMN IF NOT EXISTS started_at timestamptz,
-  ADD COLUMN IF NOT EXISTS ended_at timestamptz,
-  ADD COLUMN IF NOT EXISTS actual_duration_seconds integer DEFAULT 0;
-
--- ── Defense-in-depth: enable RLS on all public tables (blocks PostgREST anon/authenticated) ──
+-- ── Defense-in-depth: enable RLS on all public tables & lock down views (blocks PostgREST anon/authenticated) ──
 DO $$
 DECLARE
   r RECORD;
@@ -515,6 +549,14 @@ BEGIN
       EXECUTE format('REVOKE ALL ON public.%I FROM authenticated;', r.tablename);
     END IF;
   END LOOP;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON public.user_wallet_balances FROM anon;
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    REVOKE ALL ON public.user_wallet_balances FROM authenticated;
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM authenticated;
+  END IF;
 END $$;
 
 COMMIT;
