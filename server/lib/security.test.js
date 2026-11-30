@@ -6,48 +6,44 @@ import { generateCheckInToken, normalizeCheckInToken, isValidDeviceKey } from '.
 import { formatErrorMessage } from '../middleware/errors.js';
 import { validateApplicationFile } from './application-files.js';
 import { sanitizeImageName } from './task-validation.js';
-import { resolveTaskStorageDriver } from './task-storage.js';
+import { resolveTaskStorageDriver, saveTaskImage } from './task-storage.js';
 
 const pdf = Buffer.from('%PDF-1.7\n1 0 obj\n', 'latin1');
 
-test('F1: validateProductionSecrets rejects missing or default secrets in production', () => {
-  assert.throws(
-    () => validateProductionSecrets({ isProd: true, jwtSecret: 'dev-secret-change-me', deviceApiKey: '', jitsiRoomSecret: 'strong-jitsi-secret-123456' }),
-    /JWT_SECRET/i,
-  );
-  assert.throws(
-    () => validateProductionSecrets({ isProd: true, jwtSecret: 'short', deviceApiKey: '', jitsiRoomSecret: 'strong-jitsi-secret-123456' }),
-    /JWT_SECRET/i,
-  );
-  assert.throws(
-    () => validateProductionSecrets({ isProd: true, jwtSecret: 'super-strong-prod-jwt-secret-32chars', deviceApiKey: 'dev-device-key', jitsiRoomSecret: 'strong-jitsi-secret-123456' }),
-    /DEVICE_API_KEY/i,
-  );
-  assert.throws(
-    () => validateProductionSecrets({ isProd: true, jwtSecret: 'super-strong-prod-jwt-secret-32chars', deviceApiKey: 'too-short', jitsiRoomSecret: 'strong-jitsi-secret-123456' }),
-    /DEVICE_API_KEY/i,
-  );
-  assert.throws(
-    () => validateProductionSecrets({ isProd: true, jwtSecret: 'super-strong-prod-jwt-secret-32chars', deviceApiKey: '', jitsiRoomSecret: 'dev-jitsi-room-secret-change-me' }),
-    /JITSI_ROOM_SECRET/i,
-  );
-  assert.throws(
-    () => validateProductionSecrets({ isProd: true, jwtSecret: 'super-strong-prod-jwt-secret-32chars', deviceApiKey: '', jitsiRoomSecret: 'short' }),
-    /JITSI_ROOM_SECRET/i,
-  );
+const VALID_PROD_CFG = {
+  isProd: true,
+  jwtSecret: 'super-strong-prod-jwt-secret-32chars',
+  recordsEncryptionKey: 'dedicated-prod-records-encryption-key-32ch',
+  totpEncryptionKey: 'dedicated-prod-totp-encryption-key-32chars',
+  deviceApiKey: '',
+  jitsiRoomSecret: 'strong-jitsi-room-secret-32chars-ok',
+  centrifugoSecret: '',
+  centrifugoProxySecret: '',
+};
+
+test('F1: validateProductionSecrets rejects missing, default, or coupled secrets in production', () => {
+  assert.throws(() => validateProductionSecrets({ ...VALID_PROD_CFG, jwtSecret: 'dev-secret-change-me' }), /JWT_SECRET/i);
+  assert.throws(() => validateProductionSecrets({ ...VALID_PROD_CFG, jwtSecret: 'short' }), /JWT_SECRET/i);
+  assert.throws(() => validateProductionSecrets({ ...VALID_PROD_CFG, deviceApiKey: 'dev-device-key' }), /DEVICE_API_KEY/i);
+  assert.throws(() => validateProductionSecrets({ ...VALID_PROD_CFG, deviceApiKey: 'too-short' }), /DEVICE_API_KEY/i);
+  assert.throws(() => validateProductionSecrets({ ...VALID_PROD_CFG, jitsiRoomSecret: 'dev-jitsi-room-secret-change-me' }), /JITSI_ROOM_SECRET/i);
+  assert.throws(() => validateProductionSecrets({ ...VALID_PROD_CFG, jitsiRoomSecret: 'short' }), /JITSI_ROOM_SECRET/i);
+  assert.throws(() => validateProductionSecrets({ ...VALID_PROD_CFG, recordsEncryptionKey: '' }), /RECORDS_ENCRYPTION_KEY/i);
+  assert.throws(() => validateProductionSecrets({ ...VALID_PROD_CFG, recordsEncryptionKey: VALID_PROD_CFG.jwtSecret }), /distinct from JWT_SECRET/i);
+  assert.throws(() => validateProductionSecrets({ ...VALID_PROD_CFG, totpEncryptionKey: '' }), /TOTP_ENCRYPTION_KEY/i);
+  assert.throws(() => validateProductionSecrets({ ...VALID_PROD_CFG, totpEncryptionKey: VALID_PROD_CFG.jwtSecret }), /distinct from JWT_SECRET/i);
+  assert.throws(() => validateProductionSecrets({ ...VALID_PROD_CFG, centrifugoSecret: 'change-me-to-a-very-long-secret-key-at-least-32-chars' }), /CENTRIFUGO_SECRET/i);
+  assert.throws(() => validateProductionSecrets({ ...VALID_PROD_CFG, centrifugoProxySecret: 'change-me-proxy-secret-key-at-least-32-chars' }), /CENTRIFUGO_PROXY_SECRET/i);
 
   // Strong production config passes (including optional empty deviceApiKey, which fails closed at runtime)
-  assert.doesNotThrow(() => validateProductionSecrets({
-    isProd: true,
-    jwtSecret: 'super-strong-prod-jwt-secret-32chars',
-    deviceApiKey: '',
-    jitsiRoomSecret: 'super-strong-prod-jwt-secret-32chars',
-  }));
+  assert.doesNotThrow(() => validateProductionSecrets(VALID_PROD_CFG));
 
   // Non-production allows dev defaults
   assert.doesNotThrow(() => validateProductionSecrets({
     isProd: false,
     jwtSecret: 'dev-secret-change-me',
+    recordsEncryptionKey: 'academix-dev-default-records-key-32chars!!',
+    totpEncryptionKey: 'dev-secret-change-me',
     deviceApiKey: 'dev-device-key',
     jitsiRoomSecret: 'dev-jitsi-room-secret-change-me',
   }));
@@ -114,7 +110,7 @@ test('F10: validateApplicationFile neutralizes traversal paths, slashes, and quo
   assert.equal(sanitizeImageName('..\\..\\..hidden.webp'), 'hidden.webp');
 });
 
-test('Render/production auto-selects R2 task storage when R2 credentials exist', () => {
+test('Render/production auto-selects R2 task storage when R2 credentials exist', async () => {
   const saved = {
     NODE_ENV: process.env.NODE_ENV,
     VERCEL: process.env.VERCEL,
@@ -133,6 +129,15 @@ test('Render/production auto-selects R2 task storage when R2 credentials exist',
     process.env.R2_SECRET_ACCESS_KEY = 'secret';
     process.env.R2_BUCKET_NAME = 'bucket';
     assert.equal(resolveTaskStorageDriver(), 'r2');
+
+    // In production without R2 (and without explicit local override), saveTaskImage fails closed with 503
+    delete process.env.R2_ACCOUNT_ID;
+    delete process.env.R2_ACCESS_KEY_ID;
+    delete process.env.R2_SECRET_ACCESS_KEY;
+    delete process.env.R2_BUCKET_NAME;
+    let caught = null;
+    await saveTaskImage({ key: 'test/a.png', buffer: Buffer.from('x'), mimeType: 'image/png' }).catch((e) => { caught = e; });
+    assert.equal(caught?.status, 503);
   } finally {
     for (const [k, v] of Object.entries(saved)) {
       if (v === undefined) delete process.env[k];
