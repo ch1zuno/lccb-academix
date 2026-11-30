@@ -1,0 +1,61 @@
+# Render Blueprint for LCCB Academix (https://academix.onrender.com)
+# Single long-running Node Web Service serving both the Vite SPA (dist/) and
+# the Express API + native WebSocket realtime server (/realtime-ws).
+services:
+  - type: web
+    name: lccb-academix
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: npm ci && npm run build
+    preDeployCommand: npm run db:migrate
+    startCommand: node server/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      - key: PG_POOL_MAX
+        value: "10"
+      - key: MIN_SESSION_POINTS_SECONDS
+        value: "300"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: RECORDS_ENCRYPTION_KEY
+        sync: false
+      - key: TOTP_ENCRYPTION_KEY
+        sync: false
+      - key: JITSI_ROOM_SECRET
+        sync: false
+      - key: FRONTEND_ORIGIN
+        value: https://academix.onrender.com
+      - key: ALLOWED_EMAIL_DOMAINS
+        value: lccbonline.edu.ph,lccbacolod.edu.ph
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
+      - key: R2_PUBLIC_URL
+        sync: false
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_ANON_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: VITE_GOOGLE_CLIENT_ID
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DEMO_MODE
+        value: "0"
+      - key: VITE_DEMO_MODE
+        value: "0"
