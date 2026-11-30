@@ -112,6 +112,35 @@ test('verifyGoogleIdentity enforces config.demoMode on demoEmail', async () => {
   );
 });
 
+test('verifyGoogleIdentity rejects accessToken with mismatched tokeninfo audience', async () => {
+  const mockFetch = async (url) => {
+    assert.match(url, /^https:\/\/oauth2\.googleapis\.com\/tokeninfo\?access_token=tok-bad/);
+    return {
+      ok: true,
+      async json() {
+        return { aud: 'other-app.apps.googleusercontent.com' };
+      },
+    };
+  };
+  await assert.rejects(
+    verifyGoogleIdentity(
+      { accessToken: 'tok-bad' },
+      { fetchImpl: mockFetch, googleClientId: 'expected-client.apps.googleusercontent.com' },
+    ),
+    (err) => err.status === 401 && /audience mismatch/i.test(err.message),
+  );
+});
+
+test('verifyGoogleIdentity fails closed in production when googleClientId is unset', async () => {
+  await assert.rejects(
+    verifyGoogleIdentity(
+      { credential: 'jwt-abc' },
+      { isProd: true, demoMode: false, googleClientId: '' },
+    ),
+    (err) => err.status === 503,
+  );
+});
+
 test('verifyGoogleIdentity rejects missing credentials with 400', async () => {
   await assert.rejects(
     verifyGoogleIdentity({}),
