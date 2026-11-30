@@ -18,15 +18,20 @@ export function ConfirmDialog({
 }) {
   const cancelRef = useRef(null);
   const dialogRef = useRef(null);
+  const onCancelRef = useRef(onCancel);
+  const busyRef = useRef(busy);
+  onCancelRef.current = onCancel;
+  busyRef.current = busy;
 
   useEffect(() => {
     if (!open) return undefined;
     const prevFocus = document.activeElement;
-    const timer = setTimeout(() => cancelRef.current?.focus(), 20);
+    const raf = requestAnimationFrame(() => cancelRef.current?.focus());
+    const timer = setTimeout(() => cancelRef.current?.focus(), 30);
     const onKeyDown = (e) => {
-      if (e.key === 'Escape' && !busy) {
+      if (e.key === 'Escape' && !busyRef.current) {
         e.stopPropagation();
-        onCancel?.();
+        onCancelRef.current?.();
         return;
       }
       if (e.key === 'Tab' && dialogRef.current) {
@@ -47,13 +52,14 @@ export function ConfirmDialog({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
+      cancelAnimationFrame(raf);
       clearTimeout(timer);
       window.removeEventListener('keydown', onKeyDown);
       if (prevFocus && typeof prevFocus.focus === 'function') {
         try { prevFocus.focus(); } catch { /* ignore */ }
       }
     };
-  }, [open, busy, onCancel]);
+  }, [open]);
 
   return (
     <AnimatePresence>

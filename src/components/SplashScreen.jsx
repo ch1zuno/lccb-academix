@@ -13,10 +13,17 @@ export default function SplashScreen({ onComplete, duration = 1200 }) {
   const [showColdHint, setShowColdHint] = React.useState(false);
 
   useEffect(() => {
+    try {
+      if (sessionStorage.getItem('academix-splash-seen') === '1') {
+        onComplete?.();
+        return undefined;
+      }
+      sessionStorage.setItem('academix-splash-seen', '1');
+    } catch { /* ignore storage errors */ }
     const timer = setTimeout(() => {
       onComplete?.();
     }, effectiveDuration);
-    const hintTimer = setTimeout(() => setShowColdHint(true), 900);
+    const hintTimer = setTimeout(() => setShowColdHint(true), 2500);
     return () => {
       clearTimeout(timer);
       clearTimeout(hintTimer);
