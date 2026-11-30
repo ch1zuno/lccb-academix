@@ -53,6 +53,13 @@ export async function saveTaskImage({ key, buffer, mimeType }) {
     await uploadToR2({ key: `tasks/${key}`, buffer, mimeType });
     return { driver: 'r2', key: `tasks/${key}` };
   }
+  const explicitLocal = String(process.env.TASK_STORAGE_DRIVER || '').trim().toLowerCase() === 'local';
+  if (process.env.NODE_ENV === 'production' && !explicitLocal) {
+    throw Object.assign(
+      new Error('Task image storage is unavailable: configure Cloudflare R2 (or set TASK_STORAGE_DRIVER=local).'),
+      { status: 503 },
+    );
+  }
   const baseDir = await ensureWritableDir(localBaseDir());
   const fullPath = safeLocalPath(baseDir, key);
   await fs.mkdir(path.dirname(fullPath), { recursive: true });

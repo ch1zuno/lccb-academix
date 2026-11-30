@@ -84,12 +84,18 @@ export async function sweepStaleSessionsAndRequests({ now = new Date() } = {}) {
        EXISTS (
          SELECT 1 FROM session_requests sr
           WHERE sr.status IN ('pending', 'counter_proposed')
-            AND COALESCE(sr.expires_at, ((COALESCE(sr.proposed_date, sr.preferred_date) + 1)::timestamp AT TIME ZONE 'Asia/Manila')) <= $1::timestamptz
+            AND (
+              sr.expires_at <= $1::timestamptz
+              OR (sr.expires_at IS NULL AND ((COALESCE(sr.proposed_date, sr.preferred_date) + 1)::timestamp AT TIME ZONE 'Asia/Manila') <= $1::timestamptz)
+            )
        )
        OR EXISTS (
          SELECT 1 FROM sessions s
           WHERE s.status IN ('upcoming', 'in-progress')
-            AND COALESCE(s.cutoff_at, ((s.date + 1)::timestamp AT TIME ZONE 'Asia/Manila')) <= $1::timestamptz
+            AND (
+              s.cutoff_at <= $1::timestamptz
+              OR (s.cutoff_at IS NULL AND ((s.date + 1)::timestamp AT TIME ZONE 'Asia/Manila') <= $1::timestamptz)
+            )
        )
      ) AS has_stale`,
     [nowIso],
