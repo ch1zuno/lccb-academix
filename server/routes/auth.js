@@ -79,7 +79,7 @@ async function verifyUserTotpOrRecovery(userRow, code) {
 
 const PUBLIC_COLUMNS = `id, custom_id, name, email, role, avatar, program, department, title,
                         is_verified, is_available, certified_by_id, token_version, totp_enabled,
-                        suspended_at, suspended_reason`;
+                        suspended_at, suspended_reason, account_status, requested_role, birthdate, rejection_reason`;
 
 export function isAllowedLccbEmail(email, allowedDomains = config.allowedEmailDomains) {
   const norm = String(email || '').trim().toLowerCase();
@@ -116,7 +116,25 @@ export async function verifyGoogleIdentity(
   const demoMode = opts.demoMode !== undefined ? opts.demoMode : config.demoMode;
   const expectedClientId = opts.googleClientId !== undefined ? opts.googleClientId : config.googleClientId;
 
+  const isProd = opts.isProd !== undefined ? opts.isProd : config.isProd;
+
   if (accessToken) {
+    if (isProd && !demoMode && !expectedClientId) {
+      throw Object.assign(new Error('Google Sign-In is not configured on this server'), { status: 503 });
+    }
+    if (expectedClientId) {
+      const infoResp = await fetchImpl(
+        `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`,
+      );
+      if (!infoResp?.ok) {
+        throw Object.assign(new Error('Google access token could not be verified'), { status: 401 });
+      }
+      const info = await infoResp.json();
+      const tokenAud = info?.aud || info?.azp || '';
+      if (tokenAud !== expectedClientId) {
+        throw Object.assign(new Error('Google token audience mismatch'), { status: 401 });
+      }
+    }
     const resp = await fetchImpl('https://www.googleapis.com/oauth2/v3/userinfo', {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
@@ -136,6 +154,9 @@ export async function verifyGoogleIdentity(
   }
 
   if (credential) {
+    if (isProd && !demoMode && !expectedClientId) {
+      throw Object.assign(new Error('Google Sign-In is not configured on this server'), { status: 503 });
+    }
     const resp = await fetchImpl(
       `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`,
     );
@@ -190,6 +211,7 @@ async function fetchFullUser(userId) {
   const { rows } = await query(
     `SELECT u.id, u.custom_id, u.name, u.email, u.role, u.avatar, u.bio, u.program, u.department, u.title,
             u.is_verified, u.is_available, u.certified_by_id, u.totp_enabled, u.suspended_at, u.suspended_reason,
+            u.account_status, u.requested_role, u.birthdate, u.rejection_reason,
             ua.r2_url,
             EXISTS(SELECT 1 FROM user_avatars ua WHERE ua.user_id = u.id) AS has_avatar
      FROM users u
@@ -375,8 +397,8 @@ router.post('/google', async (req, res, next) => {
         const dummyHash = bcrypt.hashSync(crypto.randomUUID(), 10);
 
         const inserted = await client.query(
-          `INSERT INTO users (custom_id, name, email, role, avatar, program, is_verified, is_available, password_hash)
-           VALUES ($1, $2, $3, 'learner', '🎓', 'BSIT 1-A', false, true, $4)
+          `INSERT INTO users (custom_id, name, email, role, avatar, program, is_verified, is_available, account_status, password_hash)
+           VALUES ($1, $2, $3, 'learner', '🎓', NULL, false, true, 'onboarding', $4)
            RETURNING ${PUBLIC_COLUMNS}`,
           [customId, displayName, identity.email, dummyHash],
         );
@@ -430,6 +452,131 @@ router.get('/me', requireAuth, async (req, res, next) => {
     if (!user) return res.status(404).json({ error: 'User not found' });
     res.json({ user, sessionExpiresAt: req.authExp ? req.authExp * 1000 : null });
   } catch (e) { next(e); }
+});
+
+const ONBOARDING_ROLES = new Set(['learner', 'tutor', 'faculty']);
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * POST /api/auth/onboarding
+ * Completes post-sign-in role selection and institutional ID submission for new accounts.
+ * Moves account_status from 'onboarding' to 'pending_approval' for superadmin review.
+ */
+router.post('/onboarding', requireAuth, async (req, res, next) => {
+  try {
+    if (req.user.account_status !== 'onboarding') {
+      return res.status(409).json({ error: 'Account setup has already been submitted.' });
+    }
+    const { role, customId, name, birthdate, program, department, title } = req.body || {};
+    const cleanRole = String(role || '').trim().toLowerCase();
+    if (!ONBOARDING_ROLES.has(cleanRole)) {
+      return res.status(400).json({ error: 'Choose Student (learner), Tutor, or Faculty.' });
+    }
+
+    const cleanId = String(customId || '').trim();
+    if (cleanId.length < 3 || cleanId.length > 32 || !/^[A-Za-z0-9._ -]+$/.test(cleanId)) {
+      return res.status(400).json({
+        error: cleanRole === 'faculty'
+          ? 'Enter a valid Faculty ID (3–32 letters, numbers, or dashes).'
+          : 'Enter a valid School ID number (3–32 letters, numbers, or dashes).',
+      });
+    }
+
+    const cleanName = String(name || req.user.name || '').trim();
+    if (cleanName.length < 2 || cleanName.length > 100) {
+      return res.status(400).json({ error: 'Enter your full name (2–100 characters).' });
+    }
+
+    let cleanBirthdate = null;
+    let cleanProgram = null;
+    let cleanDepartment = null;
+    let cleanTitle = null;
+
+    if (cleanRole === 'learner' || cleanRole === 'tutor') {
+      const rawDob = String(birthdate || '').trim();
+      if (!DATE_RE.test(rawDob)) {
+        return res.status(400).json({ error: 'Enter a valid birthdate.' });
+      }
+      const parsedDob = new Date(`${rawDob}T00:00:00Z`);
+      const now = new Date();
+      if (Number.isNaN(parsedDob.getTime()) || parsedDob >= now || parsedDob.getUTCFullYear() < 1940) {
+        return res.status(400).json({ error: 'Enter a valid birthdate.' });
+      }
+      cleanBirthdate = rawDob;
+
+      cleanProgram = String(program || '').trim().slice(0, 80);
+      if (cleanProgram.length < 2) {
+        return res.status(400).json({ error: 'Enter your program / course and year (e.g. BSIT 2-A).' });
+      }
+    } else {
+      cleanDepartment = String(department || '').trim().slice(0, 80);
+      if (cleanDepartment.length < 2) {
+        return res.status(400).json({ error: 'Enter your department (e.g. Information Technology).' });
+      }
+      cleanTitle = String(title || '').trim().slice(0, 80) || 'Faculty';
+    }
+
+    const updated = await withTransaction(async (client) => {
+      const conflict = await client.query(
+        `SELECT id FROM users WHERE LOWER(custom_id) = LOWER($1) AND id <> $2 LIMIT 1`,
+        [cleanId, req.user.id],
+      );
+      if (conflict.rowCount > 0) {
+        throw Object.assign(new Error('That School/Faculty ID is already registered to another account.'), { status: 409 });
+      }
+
+      const { rows } = await client.query(
+        `UPDATE users
+            SET role = $1::user_role,
+                requested_role = $1::user_role,
+                custom_id = $2,
+                name = $3,
+                birthdate = $4,
+                program = $5,
+                department = $6,
+                title = $7,
+                is_verified = false,
+                account_status = 'pending_approval',
+                rejection_reason = NULL
+          WHERE id = $8
+          RETURNING ${PUBLIC_COLUMNS}`,
+        [cleanRole, cleanId, cleanName, cleanBirthdate, cleanProgram, cleanDepartment, cleanTitle, req.user.id],
+      );
+      const userRow = rows[0];
+
+      // Notify all superadmins so the new user appears in their notification bell + approvals tab.
+      await client.query(
+        `INSERT INTO notifications (user_id, title, message, type, priority)
+         SELECT id, 'New user awaiting approval', $1, 'info', 'high'
+           FROM users WHERE role = 'superadmin'`,
+        [`${cleanName} (${cleanId}) requested ${cleanRole} access and is awaiting verification.`],
+      );
+
+      await audit({
+        actorId: req.user.id,
+        actorRole: cleanRole,
+        action: 'auth.onboarding_submitted',
+        entity: 'user',
+        entityId: req.user.id,
+        detail: { role: cleanRole, customId: cleanId },
+        ip: requestIp(req),
+      }, client);
+
+      return userRow;
+    });
+
+    const token = signToken(updated, { mfa: Boolean(req.authMfa) });
+    const fullUser = (await fetchFullUser(updated.id)) || updated;
+    delete fullUser.token_version;
+
+    res.set('Cache-Control', 'no-store');
+    setSessionCookie(res, token, updated.role);
+    res.json({ token, user: fullUser, sessionExpiresAt: Date.now() + sessionTtlMsForRole(updated.role) });
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    if (e.code === '23505') return res.status(409).json({ error: 'That School/Faculty ID is already registered.' });
+    next(e);
+  }
 });
 
 /**
@@ -661,7 +808,7 @@ router.post('/totp/verify-login', mfaLimiter, async (req, res, next) => {
     }
     let payload;
     try {
-      payload = jwt.verify(challengeToken, config.jwtSecret);
+      payload = jwt.verify(challengeToken, config.jwtSecret, { algorithms: ['HS256'] });
     } catch {
       return res.status(401).json({ error: 'Verification challenge expired — sign in again' });
     }
@@ -715,8 +862,13 @@ router.post('/totp/verify-login', mfaLimiter, async (req, res, next) => {
 });
 
 /** POST /api/auth/totp/setup — generate TOTP secret & otpauth URI for elevated roles */
-router.post('/totp/setup', requireAuth, requireRole('superadmin', 'tutor', 'faculty'), async (req, res, next) => {
+router.post('/totp/setup', requireAuth, requireRole('superadmin', 'tutor', 'faculty'), mfaLimiter, async (req, res, next) => {
   try {
+    if (req.user.totp_enabled) {
+      return res.status(409).json({
+        error: 'Two-factor authentication is already enabled. Disable it first before generating a new secret.',
+      });
+    }
     const secret = generateTotpSecret();
     const encrypted = encryptTotpSecret(secret);
     await query(

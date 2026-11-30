@@ -19,6 +19,7 @@ import usersRoutes from './users.js';
 import tasksRoutes from './tasks.js';
 import adminRoutes from './admin.js';
 import venuesRoutes from './venues.js';
+import academicRoutes from './academic.js';
 
 const router = Router();
 
@@ -60,5 +61,7 @@ router.use(auditRoutes);
 router.use(adminRoutes);
 // approved campus venues for Face-to-Face booking
 router.use(venuesRoutes);
+// learner academic profile & DepEd/CHED curriculum resolution
+router.use(academicRoutes);
 
 export default router;
