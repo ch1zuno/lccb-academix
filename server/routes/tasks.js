@@ -12,6 +12,7 @@ import {
   uploadTaskImage,
 } from '../lib/task-validation.js';
 import { saveTaskImage, readTaskImage, deleteTaskImage } from '../lib/task-storage.js';
+import { isR2NotFoundError, pipeR2Stream } from '../lib/storage.js';
 import { syncDueSoonNotifications } from './notifications.js';
 
 const router = express.Router();
@@ -155,9 +156,9 @@ router.get('/tasks/attachments/:attachmentId', requireAuth, async (req, res, nex
       res.set('Content-Length', String(buffer.length));
       return res.send(buffer);
     }
-    stream.pipe(res);
+    return pipeR2Stream(stream, res, next);
   } catch (e) {
-    if (e?.code === 'ENOENT' || e?.name === 'NoSuchKey') {
+    if (e?.code === 'ENOENT' || isR2NotFoundError(e)) {
       return next(httpError(404, 'Attachment file is unavailable'));
     }
     next(e);
