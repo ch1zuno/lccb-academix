@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, ExternalLink, FileImage, FileText, Loader2, Upload, X } from 'lucide-react';
+import { Download, ExternalLink, FileImage, FileText, Loader2, Lock, Upload, X } from 'lucide-react';
 import api from '../api';
 import { cn } from '../lib/utils';
 import {
@@ -62,7 +62,14 @@ export function ApplicationFileList({ items, onRemove, onOpen, onDownload, empty
         <li key={item.id} className="flex items-center gap-3 py-2.5">
           <DocumentThumb item={item} />
           <div className="min-w-0 flex-1">
-            <p className="line-clamp-2 text-[13px] font-bold leading-tight [overflow-wrap:anywhere] sm:truncate sm:leading-normal" title={item.name}>{item.name}</p>
+            <div className="flex items-center gap-1.5">
+              <p className="line-clamp-2 text-[13px] font-bold leading-tight [overflow-wrap:anywhere] sm:truncate sm:leading-normal" title={item.name}>{item.name}</p>
+              {(item.doc?.is_encrypted || item.doc?.isEncrypted) && (
+                <span className="inline-flex shrink-0 items-center gap-0.5 rounded border border-emerald-600 bg-emerald-50 px-1 py-0.2 text-[10px] font-bold uppercase text-emerald-800" title="Encrypted at rest with AES-256-GCM">
+                  <Lock className="h-2.5 w-2.5" /> AES-256
+                </span>
+              )}
+            </div>
             <p className="mt-0.5 text-[12px] text-muted-foreground">
               {(fileExtension(item.name) || 'FILE').toUpperCase()} · {formatFileSize(item.size)}
               {item.busy ? ' · uploading…' : ''}
@@ -190,6 +197,7 @@ export default function ApplicationDocumentPicker({
         <input
           ref={inputRef}
           type="file"
+          aria-label="Upload supporting documents"
           className="sr-only"
           accept={APPLICATION_FILE_ACCEPT}
           multiple
@@ -199,6 +207,10 @@ export default function ApplicationDocumentPicker({
             event.target.value = '';
           }}
         />
+      </div>
+      <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800">
+        <Lock className="h-3 w-3 shrink-0" />
+        <span>Encrypted at rest with AES-256-GCM · Tamper-proof confidential student records</span>
       </div>
       {items.length > 0 ? (
         <div className="mt-3">

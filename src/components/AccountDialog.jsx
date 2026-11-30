@@ -18,6 +18,7 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import Avatar from './ui/Avatar';
 import api from '../api';
+import { formatAcademicSummary } from '../academicData';
 import { saveSession } from '../authToken';
 import { focusFirst, trapTabKey } from '../lib/focusTrap';
 import { validateAvatarFile, cropAndResizeToCanvas } from '../lib/avatarUpload';
@@ -29,6 +30,8 @@ export default function AccountDialog({
   onSignOut,
   showToast,
   initialTab = 'profile',
+  academicProfile = null,
+  onEditAcademic = null,
   onUserUpdated,
 }) {
   const navigate = useNavigate();
@@ -397,7 +400,7 @@ export default function AccountDialog({
         {/* Tab Switcher */}
         <div
           role="tablist"
-          className="flex border-b-2 border-ink bg-surface-quiet px-5 pt-2"
+          className="tab-strip border-b-2 border-ink bg-surface-quiet px-5 pt-2"
         >
           <button
             type="button"
@@ -556,6 +559,23 @@ export default function AccountDialog({
                 className="mt-1.5 w-full resize-none border-2 border-ink bg-paper px-3 py-2 text-[13px] text-ink outline-none transition-colors focus:border-ink focus:ring-2 focus:ring-gold"
               />
             </div>
+
+            {/* Learners: Academic info row that reopens AcademicSetup prefilled */}
+            {user?.role === 'learner' && onEditAcademic && (
+              <div className="flex items-center justify-between gap-3 border-2 border-ink bg-surface-quiet p-3.5">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-extrabold uppercase tracking-[0.06em] text-muted-foreground">
+                    Academic info
+                  </p>
+                  <p className="mt-0.5 truncate text-[14px] font-bold text-ink">
+                    {formatAcademicSummary(academicProfile)}
+                  </p>
+                </div>
+                <Button type="button" size="sm" variant="outline" onClick={onEditAcademic}>
+                  Edit
+                </Button>
+              </div>
+            )}
 
             {/* Tutors & Faculty: Subjects they teach / specialize in */}
             {isSubjectSpecialist && (
