@@ -169,4 +169,143 @@ router.post('/admin/users/:id/revoke-sessions', requireAuth, requireRole('supera
   } catch (e) { next(e); }
 });
 
+/** GET /admin/pending-users — new accounts awaiting superadmin legitimacy verification. */
+router.get('/admin/pending-users', requireAuth, requireRole('superadmin'), async (_req, res, next) => {
+  try {
+    const { rows } = await query(
+      `SELECT u.id, u.custom_id, u.name, u.email, u.role, u.requested_role, u.birthdate,
+              u.program, u.department, u.title, u.account_status, u.is_verified, u.created_at,
+              app.id AS application_id,
+              app.exam_score,
+              app.status AS application_status,
+              COALESCE(app.document_count, 0)::int AS document_count
+         FROM users u
+         LEFT JOIN LATERAL (
+           SELECT a.id, a.exam_score, a.status,
+                  (SELECT count(*)::int FROM application_documents d WHERE d.application_id = a.id) AS document_count
+             FROM tutor_applications a
+            WHERE a.user_id = u.id
+            ORDER BY a.created_at DESC
+            LIMIT 1
+         ) app ON true
+        WHERE u.account_status = 'pending_approval'
+        ORDER BY u.created_at ASC`,
+    );
+    res.json({ users: rows });
+  } catch (e) { next(e); }
+});
+
+/** POST /admin/users/:id/approve — approve a newly registered user account. */
+router.post('/admin/users/:id/approve', requireAuth, requireRole('superadmin'), requireStepUp, async (req, res, next) => {
+  try {
+    const userId = assertUuid(req.params.id, 'user id');
+    const updated = await withTransaction(async (client) => {
+      const { rows: [target] } = await client.query(
+        `SELECT id, custom_id, name, email, role, account_status
+           FROM users WHERE id = $1 FOR UPDATE`,
+        [userId],
+      );
+      if (!target) throw httpError(404, 'User not found');
+      if (target.account_status !== 'pending_approval') {
+        throw httpError(409, `User is not pending approval (status: ${target.account_status})`);
+      }
+
+      const { rows: [row] } = await client.query(
+        `UPDATE users
+            SET account_status = 'approved',
+                is_verified = true,
+                certified_by_id = $2,
+                rejection_reason = NULL
+          WHERE id = $1
+          RETURNING id, custom_id, name, email, role, account_status, is_verified`,
+        [userId, req.user.id],
+      );
+
+      // If a pending tutor also has a pending accreditation application, mark it approved and copy subjects.
+      if (target.role === 'tutor') {
+        const { rows: [app] } = await client.query(
+          `SELECT id FROM tutor_applications WHERE user_id = $1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1`,
+          [userId],
+        );
+        if (app) {
+          await client.query(`UPDATE tutor_applications SET status = 'approved' WHERE id = $1`, [app.id]);
+          await client.query(
+            `INSERT INTO user_subjects (user_id, subject_id)
+             SELECT $1, subject_id FROM application_subjects WHERE application_id = $2
+             ON CONFLICT DO NOTHING`,
+            [userId, app.id],
+          );
+        }
+      }
+
+      await client.query(
+        `INSERT INTO notifications (user_id, title, message, type, priority)
+         VALUES ($1, 'Account approved', 'Your LCCB Academix account has been verified and approved by the administrator.', 'success', 'high')`,
+        [userId],
+      );
+
+      await audit({
+        actorId: req.user.id,
+        actorRole: req.user.role,
+        action: 'admin.user_approve',
+        entity: 'user',
+        entityId: userId,
+        detail: { customId: target.custom_id, name: target.name, role: target.role },
+        ip: requestIp(req),
+      }, client);
+
+      return row;
+    });
+    res.json({ approved: true, user: updated });
+  } catch (e) { next(e); }
+});
+
+/** POST /admin/users/:id/reject { reason? } — reject a pending user account. */
+router.post('/admin/users/:id/reject', requireAuth, requireRole('superadmin'), requireStepUp, async (req, res, next) => {
+  try {
+    const userId = assertUuid(req.params.id, 'user id');
+    const reason = String(req.body?.reason ?? '').trim().slice(0, 300)
+      || 'Registration could not be verified as an active LCCB account.';
+
+    const updated = await withTransaction(async (client) => {
+      const { rows: [target] } = await client.query(
+        `SELECT id, custom_id, name, role, account_status FROM users WHERE id = $1 FOR UPDATE`,
+        [userId],
+      );
+      if (!target) throw httpError(404, 'User not found');
+      if (target.account_status !== 'pending_approval') {
+        throw httpError(409, `User is not pending approval (status: ${target.account_status})`);
+      }
+
+      const { rows: [row] } = await client.query(
+        `UPDATE users
+            SET account_status = 'rejected',
+                rejection_reason = $2
+          WHERE id = $1
+          RETURNING id, custom_id, name, role, account_status, rejection_reason`,
+        [userId, reason],
+      );
+
+      await client.query(
+        `INSERT INTO notifications (user_id, title, message, type, priority)
+         VALUES ($1, 'Account not approved', $2, 'warning', 'high')`,
+        [userId, `Your registration was not approved. Reason: ${reason}`],
+      );
+
+      await audit({
+        actorId: req.user.id,
+        actorRole: req.user.role,
+        action: 'admin.user_reject',
+        entity: 'user',
+        entityId: userId,
+        detail: { customId: target.custom_id, name: target.name, role: target.role, reason },
+        ip: requestIp(req),
+      }, client);
+
+      return row;
+    });
+    res.json({ rejected: true, user: updated });
+  } catch (e) { next(e); }
+});
+
 export default router;

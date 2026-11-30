@@ -2,6 +2,7 @@
  * Tutor accreditation: apply → take exam → server-side grading → superadmin approve/reject.
  * Correct answers never leave the server (only graded scores).
  */
+import crypto from 'node:crypto';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import { query, withTransaction } from '../db.js';
@@ -14,6 +15,7 @@ import {
   validateApplicationFile,
 } from '../lib/application-files.js';
 import { isR2Configured, uploadToR2, deleteFromR2, getFromR2 } from '../lib/storage.js';
+import { encryptFileBuffer, decryptFileBuffer } from '../lib/record-crypto.js';
 
 const router = express.Router();
 const uploadLimiter = rateLimit({
@@ -99,7 +101,7 @@ async function finalizeExpiredExamIfNeeded(user, ip) {
 }
 
 const DOCUMENT_META_SQL = `
-  SELECT id, application_id, file_name, mime_type, size_bytes, created_at
+  SELECT id, application_id, file_name, mime_type, size_bytes, is_encrypted, sha256_hash, created_at
   FROM application_documents`;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -128,8 +130,11 @@ router.get('/accreditation/mine', requireAuth, async (req, res, next) => {
 /** POST /accreditation/apply  { subjectIds: [uuid], achievements?: [{title, detail?, link?}] }
  *  — only learners apply. Achievements are academic-record notes (text/links);
  *  real files are added afterwards through the document endpoints. */
-router.post('/accreditation/apply', requireAuth, requireRole('learner'), async (req, res, next) => {
+router.post('/accreditation/apply', requireAuth, requireRole('learner', 'tutor'), async (req, res, next) => {
   try {
+    if (req.user.role === 'tutor' && req.user.is_verified) {
+      throw httpError(409, 'You are already a verified tutor');
+    }
     const subjectIds = Array.isArray(req.body?.subjectIds) ? req.body.subjectIds : [];
     if (subjectIds.length === 0 || subjectIds.length > 6) {
       throw httpError(400, 'subjectIds must list 1–6 subject ids');
@@ -374,8 +379,9 @@ router.get('/accreditation/applications', requireAuth, requireRole('superadmin')
  * applicant forever. Clears only the exam attempt, never the application or
  * its files.
  */
-router.post('/accreditation/:id/reset-exam', requireAuth, requireRole('superadmin'), async (req, res, next) => {
+router.post('/accreditation/:id/reset-exam', requireAuth, requireRole('superadmin'), requireStepUp, async (req, res, next) => {
   try {
+    if (!UUID_RE.test(String(req.params.id))) throw httpError(404, 'Application not found');
     const reset = await withTransaction(async (client) => {
       const app = (await client.query(
         `SELECT id, user_id, status FROM tutor_applications WHERE id = $1 FOR UPDATE`,
@@ -433,27 +439,35 @@ router.post(
         if (count >= MAX_APPLICATION_FILES) {
           throw httpError(409, `Up to ${MAX_APPLICATION_FILES} files per application`);
         }
-        if (!isR2Configured()) {
+        // Encrypt the file buffer with AES-256-GCM before saving
+        const { encryptedPayload, sha256, encryptedSizeBytes } = encryptFileBuffer(file.data);
+        let r2Key = null;
+        let dataBytes = null;
+
+        if (isR2Configured()) {
+          const ext = file.fileName.split('.').pop() || 'bin';
+          r2Key = `documents/${app.id}/${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
+          await uploadToR2({ key: r2Key, buffer: encryptedPayload, mimeType: 'application/octet-stream' });
+        } else if (process.env.NODE_ENV === 'production') {
           throw httpError(503, 'Document storage is temporarily unavailable. Cloudflare R2 is required.');
+        } else {
+          // Local dev / CI fallback: store AES-256-GCM ciphertext in PostgreSQL bytea
+          dataBytes = encryptedPayload;
         }
 
-        const ext = file.fileName.split('.').pop() || 'bin';
-        const r2Key = `documents/${app.id}/${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
-        const uploadResult = await uploadToR2({ key: r2Key, buffer: file.data, mimeType: file.mimeType });
-        const r2Url = uploadResult.url;
-
         const { rows } = await client.query(
-          `INSERT INTO application_documents (application_id, file_name, mime_type, size_bytes, data, r2_key, r2_url)
-           VALUES ($1, $2, $3, $4, NULL, $5, $6)
-           RETURNING id, application_id, file_name, mime_type, size_bytes, created_at, r2_url`,
-          [app.id, file.fileName, file.mimeType, file.sizeBytes, r2Key, r2Url]);
+          `INSERT INTO application_documents
+             (application_id, file_name, mime_type, size_bytes, encrypted_size_bytes, is_encrypted, sha256_hash, data, r2_key, r2_url)
+           VALUES ($1, $2, $3, $4, $5, true, $6, $7, $8, NULL)
+           RETURNING id, application_id, file_name, mime_type, size_bytes, is_encrypted, sha256_hash, created_at`,
+          [app.id, file.fileName, file.mimeType, file.sizeBytes, encryptedSizeBytes, sha256, dataBytes, r2Key]);
         await audit({
           actorId: req.user.id,
           actorRole: req.user.role,
           action: 'accreditation.document_upload',
           entity: 'application_document',
           entityId: rows[0].id,
-          detail: { applicationId: app.id, fileName: file.fileName, sizeBytes: file.sizeBytes },
+          detail: { applicationId: app.id, fileName: file.fileName, sizeBytes: file.sizeBytes, isEncrypted: true },
           ip: requestIp(req),
         }, client);
         return rows[0];
@@ -478,7 +492,7 @@ router.get('/accreditation/documents/:id', requireAuth, async (req, res, next) =
   try {
     if (!UUID_RE.test(String(req.params.id))) throw httpError(404, 'Document not found');
     const { rows } = await query(
-      `SELECT d.file_name, d.mime_type, d.size_bytes, d.data, d.r2_key, d.r2_url, a.user_id
+      `SELECT d.id, d.file_name, d.mime_type, d.size_bytes, d.data, d.r2_key, d.is_encrypted, d.sha256_hash, a.user_id, a.id AS application_id
        FROM application_documents d JOIN tutor_applications a ON a.id = d.application_id
        WHERE d.id = $1`, [req.params.id]);
     const doc = rows[0];
@@ -491,30 +505,56 @@ router.get('/accreditation/documents/:id', requireAuth, async (req, res, next) =
       .replace(/["\\\r\n]/g, '')
       .replace(/[^\x20-\x7e]/g, '_');
 
+    let fileBuffer;
     if (doc.r2_key && isR2Configured()) {
       try {
-        const { stream, contentType, contentLength } = await getFromR2(doc.r2_key);
-        res.set({
-          'Content-Type': contentType || doc.mime_type,
-          ...(contentLength ? { 'Content-Length': String(contentLength) } : {}),
-          'Content-Disposition': `${disposition}; filename="${safeName || 'supporting-document'}"`,
-          'Cache-Control': 'private, no-store',
-          'X-Content-Type-Options': 'nosniff',
-        });
-        return stream.pipe(res);
+        const { stream } = await getFromR2(doc.r2_key);
+        const chunks = [];
+        for await (const chunk of stream) chunks.push(chunk);
+        fileBuffer = Buffer.concat(chunks);
       } catch (err) {
         if (!doc.data) throw err;
+        fileBuffer = doc.data;
+      }
+    } else {
+      fileBuffer = doc.data;
+    }
+
+    if (!fileBuffer) throw httpError(404, 'File content not available');
+
+    // Decrypt if encrypted with AES-256-GCM
+    let plainBuffer = fileBuffer;
+    if (doc.is_encrypted) {
+      plainBuffer = decryptFileBuffer(fileBuffer);
+      if (doc.sha256_hash) {
+        const check = crypto.createHash('sha256').update(plainBuffer).digest('hex');
+        if (check !== doc.sha256_hash) {
+          throw httpError(500, 'Document integrity check failed (SHA-256 mismatch)');
+        }
       }
     }
 
+    // Security audit log on every document view or download
+    await audit({
+      actorId: req.user.id,
+      actorRole: req.user.role,
+      action: req.query.download ? 'accreditation.document_download' : 'accreditation.document_view',
+      entity: 'application_document',
+      entityId: doc.id,
+      detail: { applicationId: doc.application_id, fileName: doc.file_name, sizeBytes: plainBuffer.length, isEncrypted: Boolean(doc.is_encrypted) },
+      ip: requestIp(req),
+    });
+
     res.set({
       'Content-Type': doc.mime_type,
-      'Content-Length': String(doc.size_bytes),
+      'Content-Length': String(plainBuffer.length),
       'Content-Disposition': `${disposition}; filename="${safeName || 'supporting-document'}"`,
-      'Cache-Control': 'private, no-store',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cache-Control': 'private, no-store, no-cache, must-revalidate',
+      'Pragma': 'no-cache',
       'X-Content-Type-Options': 'nosniff',
     });
-    res.send(doc.data);
+    res.send(plainBuffer);
   } catch (e) { next(e); }
 });
 
@@ -581,6 +621,8 @@ router.post('/accreditation/:id/approve', requireAuth, requireRole('superadmin')
         `UPDATE users
             SET role = 'tutor',
                 is_verified = true,
+                account_status = 'approved',
+                rejection_reason = NULL,
                 certified_by_id = $1,
                 suspended_at = NULL,
                 suspended_reason = NULL
