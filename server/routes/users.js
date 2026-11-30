@@ -1,5 +1,6 @@
 import express from 'express';
 import { query } from '../db.js';
+import { requireAuth } from '../middleware/auth.js';
 import { toPublicProfile } from '../lib/publicProfile.js';
 import { isR2Configured, getFromR2 } from '../lib/storage.js';
 
@@ -14,7 +15,7 @@ router.get('/users/:id/avatar', async (req, res, next) => {
   try {
     const { id } = req.params;
     if (!UUID_RE.test(String(id))) {
-      return res.status(404).send('Invalid user ID');
+      return res.status(404).json({ error: 'Invalid user ID' });
     }
 
     const { rows } = await query(
@@ -25,7 +26,7 @@ router.get('/users/:id/avatar', async (req, res, next) => {
     const avatar = rows[0];
     if (!avatar || (!avatar.data && !avatar.r2_key && !avatar.r2_url)) {
       res.set('Cache-Control', 'no-cache');
-      return res.status(404).send('Avatar not found');
+      return res.status(404).json({ error: 'Avatar not found' });
     }
 
     // 1. Redirect directly to public R2 URL if configured
@@ -80,7 +81,7 @@ router.get('/users/:id/avatar', async (req, res, next) => {
  * Returns the public-safe profile for a user.
  * Strips email, password_hash, token_version, and internal IDs.
  */
-router.get('/users/:id/public', async (req, res, next) => {
+router.get('/users/:id/public', requireAuth, async (req, res, next) => {
   try {
     const { id } = req.params;
     const isUuid = UUID_RE.test(String(id));

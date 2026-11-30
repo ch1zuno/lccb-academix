@@ -18,6 +18,7 @@ import { httpError } from '../middleware/errors.js';
 import { audit, requestIp } from '../lib/audit.js';
 
 const router = express.Router();
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const CATALOG_SQL = `
   SELECT id, reward_code, name, cost, category, icon, stock, description,
@@ -51,6 +52,7 @@ router.get('/wallet', requireAuth, async (req, res, next) => {
 
 router.post('/rewards/:id/redeem', requireAuth, async (req, res, next) => {
   try {
+    if (!UUID_RE.test(String(req.params.id))) throw httpError(404, 'Reward not found');
     const voucher = voucherCode();
     const result = await withTransaction(async (client) => {
       // Lock the spender before reading the balance. Locking only the reward
