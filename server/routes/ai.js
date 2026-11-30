@@ -6,6 +6,7 @@ import { httpError } from '../middleware/errors.js';
 import { generateTutoringHint, generateWrapUpSynthesis } from '../lib/aiAssistant.js';
 
 const router = express.Router();
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const aiLimiter = rateLimit({
   windowMs: 5 * 60_000,
   max: 15,
@@ -20,7 +21,8 @@ const aiLimiter = rateLimit({
  */
 router.post('/sessions/:id/ai/hint', requireAuth, aiLimiter, async (req, res, next) => {
   try {
-    const sessionId = req.params.id;
+    const sessionId = String(req.params.id ?? '').trim();
+    if (!UUID_RE.test(sessionId)) throw httpError(404, 'Session not found');
     const { queryText = '' } = req.body ?? {};
 
     const { rows: [session] } = await query(
@@ -81,7 +83,8 @@ router.post('/sessions/:id/ai/hint', requireAuth, aiLimiter, async (req, res, ne
  */
 router.post('/sessions/:id/ai/wrap-up-assist', requireAuth, aiLimiter, async (req, res, next) => {
   try {
-    const sessionId = req.params.id;
+    const sessionId = String(req.params.id ?? '').trim();
+    if (!UUID_RE.test(sessionId)) throw httpError(404, 'Session not found');
 
     const { rows: [session] } = await query(
       `SELECT s.id, s.session_code, s.topic, s.status, s.tutor_id, s.learner_id, s.ai_summary, s.ai_quiz,
