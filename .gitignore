@@ -58,3 +58,4 @@ disktree/
 mod.wh.cpp*
 old_Landing.css
 .env*
+!.env.example
