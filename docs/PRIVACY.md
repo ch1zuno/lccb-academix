@@ -52,10 +52,11 @@ details.
 
 ## Access control
 
-- The 12-hour JWT is stored in an HttpOnly, SameSite=Strict, Secure-in-production
+- Role-tiered JWTs (2h superadmin with 30-minute idle timeout, 12h tutor, 24h faculty, 48h learner) are stored in an HttpOnly, SameSite=Strict, Secure-in-production
   cookie; browser JavaScript never sees it. `users.token_version` is checked on
   every request, so `POST /api/auth/logout-all` and password changes revoke all
   existing tokens immediately. Signing out also clears the cookie server-side.
+- Student documents (`application_documents`, `referral_documents`) and `referrals.notes` are encrypted at rest with AES-256-GCM using a dedicated `RECORDS_ENCRYPTION_KEY` separate from `JWT_SECRET`, and document streams enforce `Content-Security-Policy: default-src 'none'; sandbox` and `Cache-Control: private, no-store`.
 - Course/role scoping is enforced on the server, not only hidden in the UI.
 - Supporting documents are streamed only to the applicant or a superadmin;
   metadata responses never include bytes.
