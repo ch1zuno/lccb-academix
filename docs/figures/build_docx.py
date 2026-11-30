@@ -9,7 +9,7 @@ from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 
-ROOT = r"C:\Users\PC\Downloads\lccb-academix-main\lccb-academix-main"
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SRC = os.path.join(ROOT, "docs", "Chapter-1-3.md")
 OUT = os.path.join(ROOT, "docs", "LCCB-Academix-Chapters-1-3.docx")
 FIGS = os.path.join(ROOT, "docs", "figures")
