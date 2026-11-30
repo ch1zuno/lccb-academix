@@ -30,6 +30,7 @@ const target = path.join(dir, `lccb-academix-${stamp}.sql`);
 
 const dump = process.env.PG_DUMP || 'pg_dump';
 const args = [
+  '--schema=public',
   '--no-owner',
   '--no-privileges',
   '--format=plain',
@@ -43,8 +44,11 @@ const args = [
 console.log(`Backing up ${local ? 'local' : 'remote'} database ${database}@${host}:${port} ...`);
 const result = spawnSync(dump, args, {
   stdio: ['ignore', 'inherit', 'inherit'],
-  env: { ...process.env, PGPASSWORD: password },
-  shell: process.platform === 'win32',
+  env: {
+    ...process.env,
+    PGPASSWORD: password,
+    PGSSLMODE: local ? (process.env.PGSSLMODE || 'prefer') : 'require',
+  },
 });
 
 if (result.error || result.status !== 0) {

@@ -29,6 +29,8 @@ if (!row) {
 } else {
   await probe('UPDATE points_ledger', `UPDATE points_ledger SET amount = amount + 1 WHERE id = '${row.id}'`);
   await probe('DELETE FROM points_ledger', `DELETE FROM points_ledger WHERE id = '${row.id}'`);
+  await probe('TRUNCATE points_ledger', 'TRUNCATE points_ledger');
+  await probe('TRUNCATE audit_log', 'TRUNCATE audit_log');
 }
 
 const trigger = (await client.query(
