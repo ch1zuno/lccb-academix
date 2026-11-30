@@ -20,8 +20,8 @@ copy .env.example .env   # or create .env as below
 # 3. reset the database (drop -> schema -> migrations marks -> seed)
 npm run db:reset
 
-# 4. run API + frontend together
-npm run start            # API on :4000, Vite dev server on :5173 (proxy /api)
+# 4. run API + frontend together (dev)
+npm run dev:all          # API on :4000, Vite dev server on :5173 (proxy /api)
 ```
 
 `.env` contents:
@@ -65,28 +65,26 @@ Handy utilities: `node server/scripts/pooler-verify.js` (checks the connection) 
 `node server/scripts/pooler-probe.js` (discovers which pooler region hosts the project
 when you only know the direct hostname).
 
-## Deploy to Vercel
+## Deploy to Render
 
-The project deploys to Vercel as **one serverless function + one static SPA**:
+The project deploys to Render (`https://academix.onrender.com`) as **one long-running Node Web Service** configured by [`render.yaml`](render.yaml):
 
-- `api/index.js` — serves the exact Express app from `server/app.js` as a
-  serverless function (`bcryptjs`, pure-JS deps only; the pg Pool talks to the
-  remote `DATABASE_URL` directly — no embedded Postgres in the cloud build).
-- `vercel.json` rewrites `/api` and `/api/(.*)` into that function, everything
-  else falls through to the Vite SPA (`/index.html`).
-- Local entry (`node server/index.js`) shares `server/app.js` and boots the
-  embedded Postgres first — cloud behaviour and local behaviour cannot drift.
+- `npm ci && npm run build` builds the Vite SPA into `dist/`.
+- `preDeployCommand: npm run db:migrate` applies pending numbered migrations (`db/migrations/001..024`) against hosted Postgres before each rollout.
+- `npm start` (`node server/index.js`) serves the Express API (`/api`), native WebSocket realtime server (`/realtime-ws`), background session lifecycle sweep, and static SPA (`dist/`).
 
-**Project settings to make the API actually work on the deployed site** (Vercel
-dashboard → Settings → Environment Variables):
+**Required Render Environment Variables** (Render Dashboard → Service → Environment):
 
 | Name | Value |
 | --- | --- |
-| `DATABASE_URL` | the hosted Postgres connection string (e.g. the Supabase session-pooler URL) |
-| `JWT_SECRET` | a long random string; never ship the dev fallback |
-| `FRONTEND_ORIGIN` | the deployed origin, e.g. `https://lccb-academix.vercel.app` |
-| `DEMO_MODE` | `1` only for a demo deployment; production should omit it |
-| `VITE_DEMO_MODE` | `1` only for a demo deployment; baked in at build time |
+| `DATABASE_URL` | hosted Postgres connection string (e.g. Supabase Session pooler URI) |
+| `JWT_SECRET` | strong random string (32+ chars); never ship a dev default |
+| `RECORDS_ENCRYPTION_KEY` | dedicated 32+ char secret for AES-256-GCM student records (distinct from `JWT_SECRET`) |
+| `TOTP_ENCRYPTION_KEY` | dedicated 32+ char secret for TOTP 2FA secrets (distinct from `JWT_SECRET`) |
+| `JITSI_ROOM_SECRET` | strong random string (16+ chars) for deterministic video room names |
+| `FRONTEND_ORIGIN` | deployed origin, e.g. `https://academix.onrender.com` |
+| `R2_*` | Cloudflare R2 credentials (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_URL`) |
+| `DEMO_MODE` / `VITE_DEMO_MODE` | `0` in production (`1` only on a dedicated demo instance) |
 
 `DEVICE_API_KEY` is optional in dev (default `dev-device-key`). After adding
 variables, trigger **Redeploy** (or push again) — pushes to `main` deploy
@@ -162,10 +160,11 @@ All seeded users share the password **`demo1234`** while demo mode is enabled. S
 | `npm run db:backup` | `pg_dump` a portable SQL backup into `backups/` (gitignored) |
 | `npm run db:export -- TE-128` | read-only data-subject export (JSON, no document bytes) |
 | `npm run db:purge` | dry-run retention purge; `-- --apply` deletes old decided-application files and notifications |
-| `npm run server` | Express API on `PORT` (embedded PG auto-boot) |
+| `npm run server` | Express API + WebSocket server on `PORT` (embedded PG auto-boot locally) |
 | `npm run dev` | Vite only |
-| `npm run start` | both servers together |
-| `node server/scripts/e2e-all.js` | runs the full end-to-end suite (referrals, matching, check-in, wrap-up, rewards, accreditation, analytics, ledger integrity, auth revocation, audit immutability, concurrency/anti-farming) — best against a scratch local database |
+| `npm run dev:all` | API + Vite together for local development |
+| `npm start` | Production Node entry (`node server/index.js`) used by Render |
+| `npm run test:e2e` | runs the full 17-script end-to-end suite against a local scratch DB |
 
 > Presenting? Follow [`DEMO.md`](DEMO.md) — it covers staging, the readiness
 > gate, the four-act script, and the offline fallback.
@@ -180,7 +179,7 @@ All seeded users share the password **`demo1234`** while demo mode is enabled. S
   in one transaction. Concurrent redemptions cannot overdraw a wallet.
 - **Exam clock** is server-side: opening the paper starts a 30-minute window;
   the answer key never leaves the API. A superadmin can reset a stranded attempt.
-- **Session security**: the 12-hour JWT is delivered in an HttpOnly,
+- **Session security**: role-tiered JWTs (2h superadmin + 30m idle timeout, 12h tutor, 24h faculty, 48h learner) are delivered in an HttpOnly,
   SameSite=Strict cookie; JavaScript never reads it, and `api.js` sends
   `credentials: 'include'`. `users.token_version` is checked on every request,
   so a password change or `logout-all` invalidates every issued JWT immediately.
