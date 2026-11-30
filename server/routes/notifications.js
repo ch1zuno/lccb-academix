@@ -39,18 +39,22 @@ router.get('/notifications', requireAuth, async (req, res, next) => {
     if (req.user.role === 'learner') {
       await syncDueSoonNotifications(req.user.id);
     }
-    const { rows } = await query(
-      `SELECT id, title, message, type, priority, entity_type, entity_id, is_read, created_at
-       FROM notifications WHERE user_id = $1
-       ORDER BY (priority = 'high') DESC, created_at DESC LIMIT 30`, [req.user.id]);
-    const unread = rows.filter(r => !r.is_read).length;
-    res.json({ notifications: rows, unread });
+    const [{ rows }, { rows: countRows }] = await Promise.all([
+      query(
+        `SELECT id, title, message, type, priority, entity_type, entity_id, is_read, created_at
+         FROM notifications WHERE user_id = $1
+         ORDER BY (priority = 'high') DESC, created_at DESC LIMIT 30`, [req.user.id]),
+      query(
+        `SELECT count(*)::int AS unread FROM notifications WHERE user_id = $1 AND is_read = false`,
+        [req.user.id]),
+    ]);
+    res.json({ notifications: rows, unread: countRows[0]?.unread ?? 0 });
   } catch (e) { next(e); }
 });
 
 router.patch('/notifications', requireAuth, async (req, res, next) => {
   try {
-    await query(`UPDATE notifications SET is_read = true WHERE user_id = $1`, [req.user.id]);
+    await query(`UPDATE notifications SET is_read = true WHERE user_id = $1 AND is_read = false`, [req.user.id]);
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
