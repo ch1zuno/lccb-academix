@@ -647,6 +647,7 @@ export default function SessionRoom({
                     <Input
                       type="text"
                       inputMode="numeric"
+                      aria-label="Tutor one-time check-in code"
                       placeholder="Enter tutor's one-time code"
                       value={otp}
                       onChange={(e) => setOtp(e.target.value)}
