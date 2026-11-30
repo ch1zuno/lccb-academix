@@ -33,23 +33,35 @@ async function request(path, { method = 'GET', body, params, headers: extraHeade
     headers['X-Step-Up-Token'] = cachedStepUpToken;
   }
   const isGet = method.toUpperCase() === 'GET';
-  const signal = isGet && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-    ? AbortSignal.timeout(30000)
-    : undefined;
+  const maxAttempts = isGet ? 2 : 1;
   let res;
-  try {
-    res = await fetch(`${BASE}${path}${qs}`, {
-      method,
-      headers,
-      credentials: 'include',
-      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
-      ...(signal ? { signal } : {}),
-    });
-  } catch (err) {
-    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
-      throw new ApiError(0, 'timeout');
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const signal = isGet && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(60000)
+      : undefined;
+    try {
+      res = await fetch(`${BASE}${path}${qs}`, {
+        method,
+        headers,
+        credentials: 'include',
+        body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+        ...(signal ? { signal } : {}),
+      });
+      if (isGet && attempt < maxAttempts && [502, 503, 504].includes(res.status)) {
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+      break;
+    } catch (err) {
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+      if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+        throw new ApiError(0, 'The server is taking longer than expected to respond. Try again in a moment.');
+      }
+      throw new ApiError(0, 'Could not reach the server. Check your connection and try again.');
     }
-    throw new ApiError(0, err?.message || 'network');
   }
   const type = res.headers.get('content-type') || '';
   const payload = type.includes('json') ? await res.json().catch(() => ({})) : await res.text();
