@@ -108,15 +108,46 @@ export function deriveDisplayName(email) {
 }
 
 export async function verifyGoogleIdentity(
-  { credential, accessToken, demoEmail, demoName } = {},
+  { supabaseAccessToken, credential, accessToken, demoEmail, demoName } = {},
   optionsOrFetch = {},
 ) {
   const opts = typeof optionsOrFetch === 'function' ? { fetchImpl: optionsOrFetch } : (optionsOrFetch || {});
   const fetchImpl = opts.fetchImpl || globalThis.fetch;
   const demoMode = opts.demoMode !== undefined ? opts.demoMode : config.demoMode;
   const expectedClientId = opts.googleClientId !== undefined ? opts.googleClientId : config.googleClientId;
+  const supabaseUrl = (opts.supabaseUrl !== undefined ? opts.supabaseUrl : config.supabaseUrl || '').replace(/\/+$/, '');
+  const supabaseAnonKey = opts.supabaseAnonKey !== undefined ? opts.supabaseAnonKey : (config.supabaseAnonKey || '');
 
   const isProd = opts.isProd !== undefined ? opts.isProd : config.isProd;
+
+  if (supabaseAccessToken) {
+    if (!supabaseUrl || !supabaseAnonKey) {
+      if (!accessToken) {
+        throw Object.assign(new Error('Supabase Auth is not configured on this server'), { status: 503 });
+      }
+    } else {
+      const resp = await fetchImpl(`${supabaseUrl}/auth/v1/user`, {
+        headers: {
+          Authorization: `Bearer ${supabaseAccessToken}`,
+          apikey: supabaseAnonKey,
+        },
+      });
+      if (!resp?.ok) {
+        throw Object.assign(new Error('Supabase session token could not be verified'), { status: 401 });
+      }
+      const data = await resp.json();
+      const verifiedEmail = Boolean(data?.email_confirmed_at || data?.confirmed_at || data?.user_metadata?.email_verified);
+      if (!data?.email || !verifiedEmail) {
+        throw Object.assign(new Error('Google account email is not verified'), { status: 401 });
+      }
+      return {
+        email: String(data.email).trim().toLowerCase(),
+        name: String(data.user_metadata?.full_name || data.user_metadata?.name || '').trim(),
+        picture: data.user_metadata?.avatar_url || data.user_metadata?.picture || null,
+        mode: 'supabase_token',
+      };
+    }
+  }
 
   if (accessToken) {
     if (isProd && !demoMode && !expectedClientId) {
@@ -660,22 +691,28 @@ router.patch('/profile', requireAuth, async (req, res, next) => {
       const r2Url = uploadResult.url;
 
       const { rows: prevRows } = await query(`SELECT r2_key FROM user_avatars WHERE user_id = $1`, [userId]);
+
+      try {
+        await query(
+          `INSERT INTO user_avatars (user_id, data, mime_type, size_bytes, updated_at, r2_key, r2_url)
+           VALUES ($1, NULL, $2, $3, CURRENT_TIMESTAMP, $4, $5)
+           ON CONFLICT (user_id) DO UPDATE
+             SET data = NULL,
+                 mime_type = EXCLUDED.mime_type,
+                 size_bytes = EXCLUDED.size_bytes,
+                 updated_at = CURRENT_TIMESTAMP,
+                 r2_key = EXCLUDED.r2_key,
+                 r2_url = EXCLUDED.r2_url`,
+          [userId, mimeType, buffer.length, r2Key, r2Url]
+        );
+      } catch (dbErr) {
+        await deleteFromR2(r2Key).catch(() => {});
+        throw dbErr;
+      }
+
       if (prevRows[0]?.r2_key && prevRows[0].r2_key !== r2Key) {
         try { await deleteFromR2(prevRows[0].r2_key); } catch (e) { console.error('R2 delete old avatar failed:', e); }
       }
-
-      await query(
-        `INSERT INTO user_avatars (user_id, data, mime_type, size_bytes, updated_at, r2_key, r2_url)
-         VALUES ($1, NULL, $2, $3, CURRENT_TIMESTAMP, $4, $5)
-         ON CONFLICT (user_id) DO UPDATE
-           SET data = NULL,
-               mime_type = EXCLUDED.mime_type,
-               size_bytes = EXCLUDED.size_bytes,
-               updated_at = CURRENT_TIMESTAMP,
-               r2_key = EXCLUDED.r2_key,
-               r2_url = EXCLUDED.r2_url`,
-        [userId, mimeType, buffer.length, r2Key, r2Url]
-      );
     }
 
     // 4. Update accredited tutor or faculty subjects (audited)
