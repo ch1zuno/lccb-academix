@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { validateProductionSecrets } from '../config.js';
 import { SEED_DEMO_HASH, isDemoPasswordBlocked } from '../routes/auth.js';
 import { generateCheckInToken, normalizeCheckInToken, isValidDeviceKey } from '../routes/sessions.js';
-import { formatErrorMessage } from '../middleware/errors.js';
+import { formatErrorMessage, classifyError } from '../middleware/errors.js';
 import { validateApplicationFile } from './application-files.js';
 import { sanitizeImageName } from './task-validation.js';
 import { resolveTaskStorageDriver, saveTaskImage } from './task-storage.js';
@@ -144,4 +144,12 @@ test('Render/production auto-selects R2 task storage when R2 credentials exist',
       else process.env[k] = v;
     }
   }
+});
+
+test('classifyError translates PG 22P02, transient DB errors, and R2 404s cleanly', () => {
+  assert.equal(classifyError({ code: '22P02', message: 'invalid input syntax for type uuid' }).status, 400);
+  assert.equal(classifyError({ code: '57P01', message: 'terminating connection' }).status, 503);
+  assert.equal(classifyError(new Error('Connection terminated unexpectedly')).status, 503);
+  assert.equal(classifyError({ name: 'NoSuchKey', $metadata: { httpStatusCode: 404 } }).status, 404);
+  assert.equal(classifyError(new Error('Unexpected crash')).status, 500);
 });
