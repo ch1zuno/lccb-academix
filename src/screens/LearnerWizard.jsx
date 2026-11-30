@@ -108,7 +108,7 @@ function OptionRow({ label, desc, selected, onClick }) {
   );
 }
 
-export default function LearnerWizard({ user, showToast }) {
+export default function LearnerWizard({ user, showToast, academicSubjects = [] }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -856,9 +856,9 @@ export default function LearnerWizard({ user, showToast }) {
 
                   {steps[currentStep].id === 'course' && (
                     <LoadState
-                      loading={liveSubjects === null && subjectOptions.length === 0}
-                      error={subjectOptions.length === 0 ? subjectsError : null}
-                      empty={subjectOptions.length === 0}
+                      loading={liveSubjects === null && subjectOptions.length === 0 && academicSubjects.length === 0}
+                      error={subjectOptions.length === 0 && academicSubjects.length === 0 ? subjectsError : null}
+                      empty={subjectOptions.length === 0 && academicSubjects.length === 0}
                       emptyText="No subjects are available to match right now."
                       errorText="We couldn't load the subject list. Try again."
                       onRetry={loadDirectory}
@@ -870,24 +870,55 @@ export default function LearnerWizard({ user, showToast }) {
                         </div>
                       )}
                     >
-                      <div role="radiogroup" aria-labelledby="wizard-question-title" className="flex flex-wrap gap-2">
-                        {subjectOptions.map((option) => (
-                          <button
-                            key={option.code}
-                            type="button"
-                            role="radio"
-                            aria-checked={data.course === option.code}
-                            onClick={() => selectOption('course', option.code)}
-                            className={cn(
-                              'min-h-11 border-2 border-ink px-4 text-[14px] font-bold shadow-[var(--nb-shadow-sm)_var(--nb-shadow-sm)_0_var(--color-ink)] transition-[background-color,transform,box-shadow]',
-                              data.course === option.code
-                                ? 'bg-gold text-ink'
-                                : 'bg-paper text-ink hover:-translate-y-0.5 hover:bg-surface-highlight',
-                            )}
-                          >
-                            {option.code}
-                          </button>
-                        ))}
+                      <div className="space-y-4">
+                        {academicSubjects.filter((s) => !String(s.name).startsWith('TODO:')).length > 0 && (
+                          <div>
+                            <p className="mb-2 text-[12px] font-bold uppercase tracking-[0.05em] text-muted-foreground">
+                              Your curriculum subjects
+                            </p>
+                            <div className="tab-strip pb-1" role="group" aria-label="Your curriculum subjects">
+                              {academicSubjects
+                                .filter((s) => !String(s.name).startsWith('TODO:'))
+                                .map((sub) => (
+                                  <button
+                                    key={sub.id || sub.name}
+                                    type="button"
+                                    aria-pressed={data.course === sub.name}
+                                    onClick={() => selectOption('course', sub.name)}
+                                    className={cn(
+                                      'min-h-[40px] border-2 border-ink px-3 text-[13px] font-bold shadow-[2px_2px_0_var(--color-ink)] transition-[background-color,transform]',
+                                      data.course === sub.name
+                                        ? 'bg-gold text-ink'
+                                        : 'bg-surface-highlight text-ink hover:bg-gold/60',
+                                    )}
+                                  >
+                                    {sub.name}
+                                  </button>
+                                ))}
+                            </div>
+                          </div>
+                        )}
+                        {subjectOptions.length > 0 && (
+                          <div role="radiogroup" aria-labelledby="wizard-question-title" className="flex flex-wrap gap-2">
+                            {subjectOptions.map((option) => (
+                              <button
+                                key={option.code}
+                                type="button"
+                                role="radio"
+                                aria-checked={data.course === option.code}
+                                onClick={() => selectOption('course', option.code)}
+                                className={cn(
+                                  'min-h-11 border-2 border-ink px-4 text-[14px] font-bold shadow-[var(--nb-shadow-sm)_var(--nb-shadow-sm)_0_var(--color-ink)] transition-[background-color,transform,box-shadow]',
+                                  data.course === option.code
+                                    ? 'bg-gold text-ink'
+                                    : 'bg-paper text-ink hover:-translate-y-0.5 hover:bg-surface-highlight',
+                                )}
+                              >
+                                {option.code}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </LoadState>
                   )}

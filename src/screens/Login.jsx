@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { animate } from 'animejs';
 import { ArrowRight, ArrowLeft, Loader2, X } from 'lucide-react';
 import api from '../api';
 import { saveSession } from '../authToken';
@@ -10,21 +9,6 @@ import { supabase, signInWithGoogleLccb } from '../lib/supabase';
 import './Landing.css';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
-const DEV = import.meta.env.DEV || import.meta.env.VITE_DEMO_MODE === '1' || !GOOGLE_CLIENT_ID;
-
-const DEMO_ACCOUNTS = [
-  { role: 'superadmin', loginId: 'l.betita.admin@lccbacolod.edu.ph', label: 'Sir Lenuel Betita' },
-  { role: 'faculty', loginId: 'b.tisuela@lccbacolod.edu.ph', label: 'Mrs. Bethel Tisuela' },
-  { role: 'tutor', loginId: 'TU-042', label: 'Mark Antipo' },
-  { role: 'learner', loginId: 'TE-128', label: 'Julian Gemelo' },
-];
-
-const GOOGLE_DEMO_PERSONAS = [
-  { name: 'Cemer Daniel L. Miranda', email: 'cemerdaniel.miranda@lccbonline.edu.ph', badge: 'Student · 24-0870-103', role: 'learner' },
-  { name: 'Mark Antipo', email: 'm.antipo@lccbonline.edu.ph', badge: 'Accredited Tutor · TU-042', role: 'tutor' },
-  { name: 'Mrs. Bethel Tisuela', email: 'b.tisuela@lccbonline.edu.ph', badge: 'Faculty · FA-017', role: 'faculty' },
-  { name: 'Juan Dela Cruz', email: 'juan.delacruz@gmail.com', badge: 'Personal Gmail · tests 403 block', role: 'blocked' },
-];
 
 function GoogleMark() {
   return (
@@ -36,13 +20,6 @@ function GoogleMark() {
     </svg>
   );
 }
-
-const ROLE_TITLES = {
-  learner: 'Student sign in',
-  tutor: 'Tutor sign in',
-  faculty: 'Faculty sign in',
-  superadmin: 'Admin sign in',
-};
 
 /* ── Hero 3D scene: cartoonish brutalist cubes built from six faces ──── */
 function HsCube({ name = '', float = '', bare = false, style, w, h, d, cF, cS, cT, label }) {
@@ -247,11 +224,8 @@ export default function LandingPage({ onLogin }) {
     const t = setTimeout(() => setSketching(false), 1150);
     return () => clearTimeout(t);
   }, []);
-  const [loginRole, setLoginRole] = useState('learner');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [showGoogleChooser, setShowGoogleChooser] = useState(false);
-  const [customGoogleEmail, setCustomGoogleEmail] = useState('');
   const [schoolId, setSchoolId] = useState('');
   const [password, setPassword] = useState('');
   const [totpChallenge, setTotpChallenge] = useState(null);
@@ -346,13 +320,14 @@ export default function LandingPage({ onLogin }) {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
     const distance = track.scrollWidth / 2;
     if (!distance) return undefined;
-    const anim = animate(track, {
-      x: [0, -distance],
-      duration: Math.max(22000, distance * 26),
-      ease: 'linear',
-      loop: true,
-    });
-    return () => anim.pause();
+    const durationMs = Math.max(22000, distance * 26);
+    const anim = typeof track.animate === 'function'
+      ? track.animate(
+        [{ transform: 'translate3d(0, 0, 0)' }, { transform: `translate3d(${-distance}px, 0, 0)` }],
+        { duration: durationMs, iterations: Infinity, easing: 'linear' },
+      )
+      : null;
+    return () => anim?.cancel();
   }, [overview]);
 
   useEffect(() => {
@@ -374,11 +349,8 @@ export default function LandingPage({ onLogin }) {
     };
   }, [showLogin]);
 
-  const openLogin = (role = 'learner') => {
-    setLoginRole(role);
+  const openLogin = () => {
     setShowLogin(true);
-    setShowGoogleChooser(false);
-    setCustomGoogleEmail('');
     setGoogleLoading(false);
     setTotpChallenge(null);
     setTotpCode('');
@@ -388,8 +360,6 @@ export default function LandingPage({ onLogin }) {
 
   const closeLogin = () => {
     setShowLogin(false);
-    setShowGoogleChooser(false);
-    setCustomGoogleEmail('');
     setGoogleLoading(false);
     setTotpChallenge(null);
     setTotpCode('');
@@ -410,8 +380,6 @@ export default function LandingPage({ onLogin }) {
       }
       saveSession(res.user, res.sessionExpiresAt);
       onLogin(res.user, res.sessionExpiresAt);
-      setShowGoogleChooser(false);
-      setCustomGoogleEmail('');
       setShowLogin(false);
     } catch (err) {
       setError(err.message || 'Google sign in failed.');
@@ -493,18 +461,7 @@ export default function LandingPage({ onLogin }) {
       return;
     }
 
-    // Fallback to Google Demo Account Chooser when VITE_GOOGLE_CLIENT_ID is not configured
-    setShowGoogleChooser((prev) => !prev);
-  };
-
-  const handleCustomGoogleSubmit = (event) => {
-    event.preventDefault();
-    const trimmed = customGoogleEmail.trim();
-    if (!trimmed || !trimmed.includes('@')) {
-      setError('Enter an email address (e.g. name@lccbonline.edu.ph).');
-      return;
-    }
-    completeGoogleAuth({ demoEmail: trimmed });
+    setError('Google Sign-In is not configured for this deployment. Use your LCCB school ID below.');
   };
 
   const handleLogin = async (event) => {
@@ -1395,22 +1352,8 @@ export default function LandingPage({ onLogin }) {
                   <X size={20} strokeWidth={1.6} />
                 </button>
                 <p className="login-wordmark">LCCB Academix</p>
-                <h2 id="login-title">{ROLE_TITLES[loginRole]}</h2>
+                <h2 id="login-title">Sign in</h2>
                 <p className="login-sub">Use your LCCB school ID or email.</p>
-
-                <div className="login-roles" role="group" aria-label="Sign-in type">
-                  {Object.entries(ROLE_TITLES).map(([role, title]) => (
-                    <button
-                      key={role}
-                      type="button"
-                      aria-pressed={loginRole === role}
-                      className={`login-role${loginRole === role ? ' active' : ''}`}
-                      onClick={() => setLoginRole(role)}
-                    >
-                      {title.replace(' sign in', '')}
-                    </button>
-                  ))}
-                </div>
 
                 <AnimatePresence>
                   {error && (
@@ -1434,40 +1377,6 @@ export default function LandingPage({ onLogin }) {
                   {googleLoading ? <Loader2 size={18} className="animate-spin" /> : <GoogleMark />}
                   <span>{googleLoading ? 'Verifying Google account…' : 'Continue with Google (@lccbonline.edu.ph)'}</span>
                 </button>
-
-                {showGoogleChooser && (
-                  <div className="login-google-chooser" role="region" aria-label="Google OAuth Demo Account Chooser">
-                    <div className="login-google-chooser-head">
-                      <span>Choose a Google account (Demo)</span>
-                      <button type="button" onClick={() => setShowGoogleChooser(false)}>Cancel</button>
-                    </div>
-                    <div className="login-google-chooser-list">
-                      {GOOGLE_DEMO_PERSONAS.map((persona) => (
-                        <button
-                          key={persona.email}
-                          type="button"
-                          disabled={googleLoading}
-                          className={`login-google-persona${persona.role === 'blocked' ? ' is-blocked' : ''}`}
-                          onClick={() => completeGoogleAuth({ demoEmail: persona.email, demoName: persona.name })}
-                        >
-                          <strong>{persona.name}</strong>
-                          <span>{persona.email}</span>
-                          <small>{persona.badge}</small>
-                        </button>
-                      ))}
-                    </div>
-                    <form className="login-google-custom" onSubmit={handleCustomGoogleSubmit}>
-                      <input
-                        type="email"
-                        aria-label="Test any Google email"
-                        placeholder="panelist@lccbonline.edu.ph"
-                        value={customGoogleEmail}
-                        onChange={(event) => setCustomGoogleEmail(event.target.value)}
-                      />
-                      <button type="submit" disabled={googleLoading}>Test email</button>
-                    </form>
-                  </div>
-                )}
 
                 <div className="login-divider" aria-hidden="true">
                   <span>or use school ID &amp; password</span>
@@ -1544,41 +1453,6 @@ export default function LandingPage({ onLogin }) {
                   stored for official LCCB use. Supporting documents are visible only to the
                   applicant and reviewing staff.
                 </p>
-
-                {DEMO_ACCOUNTS.length > 0 && (
-                  <div className="login-demo">
-                    <div className="login-demo-head">
-                      <p>Demo accounts — tap to fill</p>
-                      {GOOGLE_CLIENT_ID ? (
-                        <button
-                          type="button"
-                          className="login-demo-google-link"
-                          onClick={() => setShowGoogleChooser((prev) => !prev)}
-                        >
-                          {showGoogleChooser ? 'Hide Google demo' : 'Simulate Google OAuth'}
-                        </button>
-                      ) : null}
-                    </div>
-                    <div className="login-demo-grid">
-                      {DEMO_ACCOUNTS.map(account => (
-                        <button
-                          key={account.role}
-                          type="button"
-                          onClick={() => {
-                            setLoginRole(account.role);
-                            setSchoolId(account.loginId);
-                            setPassword('demo1234');
-                            setError('');
-                          }}
-                        >
-                          <span>{account.role}</span>
-                          <small>{account.label}</small>
-                        </button>
-                      ))}
-                    </div>
-                    <p className="login-hint">Password for all demo users: demo1234</p>
-                  </div>
-                )}
               </div>
             </motion.div>
           </motion.div>
