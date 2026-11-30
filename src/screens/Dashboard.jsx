@@ -8,6 +8,7 @@ import { localYmd } from '../lib/dates';
 import GoogleClassroomSessions from '../components/classroom/GoogleClassroomSessions';
 import Pagination from '../components/ui/Pagination';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import StepUpDialog from '../components/ui/StepUpDialog';
 import ErrorBanner from '../components/ui/ErrorBanner';
 import LoadState from '../components/ui/LoadState';
 import CampusVenuesManager from '../components/CampusVenuesManager';
@@ -99,17 +100,24 @@ function StatusPill({ status, className }) {
 }
 
 function Metrics({ items }) {
+  const isFive = items.length === 5;
   return (
     <div className="panel overflow-hidden">
-      <div className="grid grid-cols-2 gap-0.5 bg-ink lg:grid-cols-4">
-        {items.map(item => (
-          <div key={item.label} className="bg-card p-5">
-            <div className="flex items-center gap-2 text-[13px] font-semibold text-muted-foreground">
-              {item.dot && <span className={cn('h-2 w-2 border border-ink', item.dot)} />}
-              {item.label}
+      <div className={cn('grid grid-cols-2 gap-0.5 bg-ink', isFive ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
+        {items.map((item, idx) => (
+          <div
+            key={item.label}
+            className={cn(
+              'bg-card p-3.5 sm:p-5',
+              items.length % 2 === 1 && idx === items.length - 1 && 'col-span-2 lg:col-span-1',
+            )}
+          >
+            <div className="flex items-center gap-2 text-[12px] font-semibold text-muted-foreground sm:text-[13px]">
+              {item.dot && <span className={cn('h-2 w-2 shrink-0 border border-ink', item.dot)} />}
+              <span className="truncate">{item.label}</span>
             </div>
-            <p className="num mt-3 text-[34px] leading-none text-ink">{item.value}</p>
-            <p className="mt-2 text-[13px] leading-snug text-muted-foreground">{item.sub}</p>
+            <p className="num mt-2 text-[26px] leading-none text-ink sm:mt-3 sm:text-[34px]">{item.value}</p>
+            <p className="mt-1.5 text-[12px] leading-snug text-muted-foreground sm:mt-2 sm:text-[13px]">{item.sub}</p>
           </div>
         ))}
       </div>
@@ -147,7 +155,20 @@ export default function Dashboard({ role, user, showToast }) {
   const [tutorRequestsPage, setTutorRequestsPage] = useState(1);
   const [upcomingPage, setUpcomingPage] = useState(1);
   const [confirmAction, setConfirmAction] = useState(null);
+  const [stepUpPrompt, setStepUpPrompt] = useState(null);
   const [sessionsRefreshKey, setSessionsRefreshKey] = useState(0);
+
+  const runWithStepUp = async (actionFn) => {
+    try {
+      await actionFn();
+    } catch (e) {
+      if (e?.status === 403 && e?.body?.code === 'STEP_UP_REQUIRED') {
+        setStepUpPrompt({ totpEnabled: Boolean(e.body.totpEnabled), retryFn: actionFn });
+        return;
+      }
+      throw e;
+    }
+  };
   const [venuesList, setVenuesList] = useState([]);
   const [proposeTarget, setProposeTarget] = useState(null);
   const [proposeForm, setProposeForm] = useState({ date: '', time: '', venueId: '', note: '' });
@@ -158,7 +179,9 @@ export default function Dashboard({ role, user, showToast }) {
 
   const reloadAnalytics = () => {
     setAnalyticsError(null);
-    api.get('/analytics').then(data => setAnalytics(data)).catch(e => setAnalyticsError(e.message));
+    api.get('/analytics')
+      .then(data => setAnalytics(data))
+      .catch(e => setAnalyticsError(friendlyError(e, 'We could not load analytics right now. Try again.', { forceGeneric: true })));
   };
 
   const reloadSessions = () => {
@@ -398,6 +421,10 @@ export default function Dashboard({ role, user, showToast }) {
         onCancel={() => setConfirmAction(null)}
         onConfirm={confirmAction?.onConfirm}
       />
+      <StepUpDialog
+        prompt={stepUpPrompt}
+        onClose={() => setStepUpPrompt(null)}
+      />
 
       {proposeTarget && (
         <div className="fixed inset-0 z-[80] grid place-items-center bg-ink/70 p-4" role="dialog" aria-modal="true" aria-label="Propose new venue or time">
@@ -612,11 +639,13 @@ export default function Dashboard({ role, user, showToast }) {
         onConfirm: async () => {
           setConfirmAction(null);
           try {
-            await api.delete(`/referrals/${referral.id}`);
-            showToast(`${referral.referral_code} was removed from the ledger.`, 'success');
-            reloadReferrals();
+            await runWithStepUp(async () => {
+              await api.delete(`/referrals/${referral.id}`);
+              showToast(`${referral.referral_code} was removed from the ledger.`, 'success');
+              reloadReferrals();
+            });
           } catch (e) {
-            showToast(e.message || 'Could not remove the referral', 'error');
+            showToast(friendlyError(e, 'Could not remove the referral.'), 'error');
           }
         },
       });
@@ -637,7 +666,7 @@ export default function Dashboard({ role, user, showToast }) {
 
         {analyticsError && (
           <ErrorBanner
-            message={`Analytics could not be read: ${analyticsError}`}
+            message={analyticsError}
             onRetry={reloadAnalytics}
           />
         )}
@@ -699,28 +728,30 @@ export default function Dashboard({ role, user, showToast }) {
             <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">Activity by department</h2>
             <p className="meta mt-0.5">Completed sessions and the people behind them</p>
             {deptRows.length === 0 ? (
-              <div className="empty">{analytics ? 'No department data yet.' : 'Reading the ledger…'}</div>
+              <div className="empty">{analyticsError ? 'Department data is temporarily unavailable.' : analytics ? 'No department data yet.' : 'Reading the ledger…'}</div>
             ) : (
-              <table className="data-table mt-4">
-                <thead>
-                  <tr>
-                    <th>Department</th>
-                    <th className="text-right">Sessions</th>
-                    <th className="text-right">Learners</th>
-                    <th className="text-right">Tutors</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {deptRows.map(row => (
-                    <tr key={row.department}>
-                      <td className="font-medium">{row.department}</td>
-                      <td className="num text-right">{row.completed}</td>
-                      <td className="num text-right text-muted-foreground">{row.learners}</td>
-                      <td className="num text-right text-muted-foreground">{row.tutors}</td>
+              <div className="mt-4 -mx-1 overflow-x-auto overscroll-x-contain px-1">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Department</th>
+                      <th className="text-right">Sessions</th>
+                      <th className="text-right">Learners</th>
+                      <th className="text-right">Tutors</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {deptRows.map(row => (
+                      <tr key={row.department}>
+                        <td className="font-medium">{row.department}</td>
+                        <td className="num text-right">{row.completed}</td>
+                        <td className="num text-right text-muted-foreground">{row.learners}</td>
+                        <td className="num text-right text-muted-foreground">{row.tutors}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         </div>
@@ -784,7 +815,7 @@ export default function Dashboard({ role, user, showToast }) {
             </div>
             <div className="mt-3">
               {referralsLoading && <div className="empty">Reading referrals…</div>}
-              {!referralsLoading && feed.length === 0 && <div className="empty">No referrals yet.</div>}
+              {!referralsLoading && !referralsError && feed.length === 0 && <div className="empty">No referrals yet.</div>}
               {feed.map(referral => (
                 <div key={referral.id} className="flex items-start gap-2.5 border-b border-line py-2.5 last:border-0">
                   <span className={cn('mt-1.5 h-2 w-2 shrink-0 border border-ink', URGENCY_DOT[referral.urgency] || 'bg-ink/30')} />
@@ -873,16 +904,18 @@ export default function Dashboard({ role, user, showToast }) {
 
     const downloadCsv = async () => {
       try {
-        const blob = await api.blob('/referrals/export.csv');
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `academix-referrals-${localYmd()}.csv`;
-        link.click();
-        URL.revokeObjectURL(url);
-        showToast('Referral board exported.', 'success');
+        await runWithStepUp(async () => {
+          const blob = await api.blob('/referrals/export.csv');
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `academix-referrals-${localYmd()}.csv`;
+          link.click();
+          URL.revokeObjectURL(url);
+          showToast('Referral board exported.', 'success');
+        });
       } catch (e) {
-        showToast(e.message || 'Export failed', 'error');
+        showToast(friendlyError(e, 'Export failed.'), 'error');
       }
     };
 
@@ -903,7 +936,7 @@ export default function Dashboard({ role, user, showToast }) {
 
         {referralsError && (
           <ErrorBanner
-            message={`The board could not be read: ${referralsError}`}
+            message={referralsError}
             onRetry={reloadReferrals}
           />
         )}
@@ -1059,25 +1092,25 @@ export default function Dashboard({ role, user, showToast }) {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <p className="text-[13px] font-semibold text-muted-foreground">Community points</p>
-                <p className="num mt-2 text-[48px] leading-none text-ink">
+                <p className="num mt-2 text-[36px] leading-none text-ink sm:text-[48px]">
                   {walletBalance === null ? '—' : fmtPoints(walletBalance)}
-                  <span className="ml-2 text-[16px] font-normal tracking-normal text-muted-foreground">pts</span>
+                  <span className="ml-2 text-[15px] font-normal tracking-normal text-muted-foreground sm:text-[16px]">pts</span>
                 </p>
               </div>
-              <span className="status-pill">
+              <span className="status-pill shrink-0">
                 <span className={cn('status-dot', 'bg-emerald')} /> Ledger current
               </span>
             </div>
 
-            <div className="mt-6 grid grid-cols-3 gap-4">
+            <div className="mt-5 grid grid-cols-3 gap-2.5 sm:mt-6 sm:gap-4">
               {[
                 { label: 'Sessions completed', value: completed.length },
                 { label: 'Average rating', value: avgRating },
                 { label: 'Hours tutored', value: hoursTutored ? Number(hoursTutored.toFixed(1)) : '0' },
               ].map((stat, index) => (
-                <div key={stat.label} className={cn(index > 0 && 'border-l border-line pl-4')}>
-                  <p className="num text-[20px] leading-none text-ink">{stat.value}</p>
-                  <p className="mt-1.5 text-[13px] leading-snug text-muted-foreground">{stat.label}</p>
+                <div key={stat.label} className={cn('min-w-0', index > 0 && 'border-l border-line pl-2.5 sm:pl-4')}>
+                  <p className="num text-[18px] leading-none text-ink sm:text-[20px]">{stat.value}</p>
+                  <p className="mt-1.5 text-[12px] leading-snug text-muted-foreground sm:text-[13px]">{stat.label}</p>
                 </div>
               ))}
             </div>

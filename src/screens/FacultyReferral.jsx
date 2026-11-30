@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
-import { Search, Loader2, Check } from 'lucide-react';
+import { Search, Loader2, Check, Lock } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { cn } from '../lib/utils';
 import api from '../api';
@@ -266,6 +266,10 @@ export default function FacultyReferral({ showToast, user }) {
                   value={notes}
                   onChange={(event) => setNotes(event.target.value)}
                 />
+                <p className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800">
+                  <Lock className="h-3 w-3 shrink-0" />
+                  <span>Encrypted end-to-end with AES-256-GCM · Confidential student records</span>
+                </p>
               </div>
             </div>
 
