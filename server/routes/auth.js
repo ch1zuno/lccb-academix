@@ -681,32 +681,40 @@ router.patch('/profile', requireAuth, async (req, res, next) => {
         return res.status(400).json({ error: 'Invalid image format. Only JPEG, PNG, and WebP are allowed.' });
       }
 
-      if (!isR2Configured()) {
-        return res.status(503).json({ error: 'Media storage is temporarily unavailable. Cloudflare R2 is required.' });
-      }
+      let r2Key = null;
+      let r2Url = null;
+      let dataBytes = buffer;
 
-      const ext = mimeType === 'image/jpeg' ? 'jpg' : (mimeType === 'image/png' ? 'png' : 'webp');
-      const r2Key = `avatars/${userId}-${Date.now()}.${ext}`;
-      const uploadResult = await uploadToR2({ key: r2Key, buffer, mimeType });
-      const r2Url = uploadResult.url;
+      if (isR2Configured()) {
+        const ext = mimeType === 'image/jpeg' ? 'jpg' : (mimeType === 'image/png' ? 'png' : 'webp');
+        const candidateKey = `avatars/${userId}-${Date.now()}.${ext}`;
+        try {
+          const uploadResult = await uploadToR2({ key: candidateKey, buffer, mimeType });
+          r2Key = candidateKey;
+          r2Url = uploadResult.url;
+          dataBytes = null;
+        } catch (r2Err) {
+          console.error('[r2] avatar upload failed, falling back to PostgreSQL bytea:', r2Err?.message || r2Err);
+        }
+      }
 
       const { rows: prevRows } = await query(`SELECT r2_key FROM user_avatars WHERE user_id = $1`, [userId]);
 
       try {
         await query(
           `INSERT INTO user_avatars (user_id, data, mime_type, size_bytes, updated_at, r2_key, r2_url)
-           VALUES ($1, NULL, $2, $3, CURRENT_TIMESTAMP, $4, $5)
+           VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP, $5, $6)
            ON CONFLICT (user_id) DO UPDATE
-             SET data = NULL,
+             SET data = EXCLUDED.data,
                  mime_type = EXCLUDED.mime_type,
                  size_bytes = EXCLUDED.size_bytes,
                  updated_at = CURRENT_TIMESTAMP,
                  r2_key = EXCLUDED.r2_key,
                  r2_url = EXCLUDED.r2_url`,
-          [userId, mimeType, buffer.length, r2Key, r2Url]
+          [userId, dataBytes, mimeType, buffer.length, r2Key, r2Url]
         );
       } catch (dbErr) {
-        await deleteFromR2(r2Key).catch(() => {});
+        if (r2Key) await deleteFromR2(r2Key).catch(() => {});
         throw dbErr;
       }
 
