@@ -2,7 +2,7 @@ import express from 'express';
 import { query } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { toPublicProfile } from '../lib/publicProfile.js';
-import { isR2Configured, getFromR2 } from '../lib/storage.js';
+import { isR2Configured, getFromR2, isR2NotFoundError, pipeR2Stream } from '../lib/storage.js';
 
 const router = express.Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -39,6 +39,7 @@ router.get('/users/:id/avatar', async (req, res, next) => {
       try {
         const { stream, contentType, contentLength, etag } = await getFromR2(avatar.r2_key);
         if (etag && req.headers['if-none-match'] === etag) {
+          stream?.destroy?.();
           return res.status(304).end();
         }
         res.set({
@@ -48,13 +49,23 @@ router.get('/users/:id/avatar', async (req, res, next) => {
           'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
           'X-Content-Type-Options': 'nosniff',
         });
-        return stream.pipe(res);
+        return pipeR2Stream(stream, res, next);
       } catch (err) {
-        if (!avatar.data) throw err;
+        if (!avatar.data) {
+          if (isR2NotFoundError(err)) {
+            res.set('Cache-Control', 'no-cache');
+            return res.status(404).json({ error: 'Avatar not found' });
+          }
+          throw err;
+        }
       }
     }
 
     // 3. Fallback to PostgreSQL bytea
+    if (!avatar.data) {
+      res.set('Cache-Control', 'no-cache');
+      return res.status(404).json({ error: 'Avatar not found' });
+    }
     const timestamp = avatar.updated_at ? new Date(avatar.updated_at).getTime() : 0;
     const etag = `W/"${id}-${timestamp}"`;
 
