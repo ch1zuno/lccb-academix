@@ -1,0 +1,206 @@
+program,year,semester,subject,kind
+BSBA – Human Resource Management,1,1,Basic Microeconomics,core
+BSBA – Human Resource Management,1,2,Financial Accounting and Reporting,core
+BSBA – Human Resource Management,2,1,Human Resource Management,core
+BSBA – Human Resource Management,2,2,Administrative and Office Management,core
+BSBA – Human Resource Management,3,1,Recruitment and Selection,core
+BSBA – Human Resource Management,3,1,Training and Development,core
+BSBA – Human Resource Management,3,2,Compensation Administration,core
+BSBA – Human Resource Management,3,2,Labor Relations and Negotiations,core
+BSBA – Human Resource Management,4,1,Strategic Human Resource Management,core
+BSBA – Human Resource Management,4,1,Business Research,core
+BSBA – Human Resource Management,4,2,HR Practicum / Internship,core
+BSBA – Marketing Management,1,1,Basic Microeconomics,core
+BSBA – Marketing Management,1,2,Principles of Marketing,core
+BSBA – Marketing Management,2,1,Consumer Behavior,core
+BSBA – Marketing Management,2,2,Professional Salesmanship,core
+BSBA – Marketing Management,3,1,Marketing Research,core
+BSBA – Marketing Management,3,1,Advertising and Brand Management,core
+BSBA – Marketing Management,3,2,Retail and Distribution Management,core
+BSBA – Marketing Management,3,2,Digital Marketing,elective
+BSBA – Marketing Management,4,1,Strategic Marketing Management,core
+BSBA – Marketing Management,4,2,Marketing Practicum / Internship,core
+BS Information Technology,1,1,Introduction to Computing,core
+BS Information Technology,1,1,Computer Programming 1,core
+BS Information Technology,1,2,Computer Programming 2,core
+BS Information Technology,1,2,Discrete Mathematics,core
+BS Information Technology,2,1,Data Structures and Algorithms,core
+BS Information Technology,2,1,Information Management,core
+BS Information Technology,2,2,Object-Oriented Programming,core
+BS Information Technology,2,2,Web Systems and Technologies,core
+BS Information Technology,3,1,Systems Analysis and Design,core
+BS Information Technology,3,1,Networking 1,core
+BS Information Technology,3,2,Information Assurance and Security,core
+BS Information Technology,3,2,Application Development and Emerging Technologies,core
+BS Information Technology,4,1,Capstone Project 1,core
+BS Information Technology,4,1,System Administration and Maintenance,core
+BS Information Technology,4,2,Capstone Project 2,core
+BS Information Technology,4,2,IT Practicum / OJT,core
+BS Entertainment & Multimedia Computing,1,1,Introduction to Computing,core
+BS Entertainment & Multimedia Computing,1,1,Computer Programming 1,core
+BS Entertainment & Multimedia Computing,1,2,Drawing and Visual Design,core
+BS Entertainment & Multimedia Computing,1,2,Computer Programming 2,core
+BS Entertainment & Multimedia Computing,2,1,2D Animation and Digital Illustration,core
+BS Entertainment & Multimedia Computing,2,2,3D Modeling and Texturing,core
+BS Entertainment & Multimedia Computing,3,1,Game Design and Development 1,core
+BS Entertainment & Multimedia Computing,3,2,Audio-Video Production and Compositing,core
+BS Entertainment & Multimedia Computing,4,1,EMC Capstone Project 1,core
+BS Entertainment & Multimedia Computing,4,2,EMC Capstone Project 2 & Internship,core
+Bachelor of Library & Information Science (BLIS),1,1,Introduction to Library and Information Science,core
+Bachelor of Library & Information Science (BLIS),1,2,Collection Management of Information Resources,core
+Bachelor of Library & Information Science (BLIS),2,1,Organization of Information Resources 1 (Cataloging),core
+Bachelor of Library & Information Science (BLIS),2,2,Information Sources and Services,core
+Bachelor of Library & Information Science (BLIS),3,1,Indexing and Abstracting,core
+Bachelor of Library & Information Science (BLIS),3,2,Digital Libraries and Information Systems,core
+Bachelor of Library & Information Science (BLIS),4,1,Library Management and Administration,core
+Bachelor of Library & Information Science (BLIS),4,2,Library Practicum,core
+BS Hospitality Management,1,1,Macro Perspective of Tourism and Hospitality,core
+BS Hospitality Management,1,2,Risk Management as Applied to Safety Security and Sanitation,core
+BS Hospitality Management,2,1,Kitchen Essentials and Basic Food Preparation,core
+BS Hospitality Management,2,2,Fundamentals in Lodging Operations,core
+BS Hospitality Management,3,1,Food and Beverage Service Operations,core
+BS Hospitality Management,3,2,Applied Business Tools and Technologies in Hospitality,core
+BS Hospitality Management,4,1,Strategic Management in Hospitality,core
+BS Hospitality Management,4,2,Hospitality Practicum / OJT,core
+BS Hospitality Management – Culinary Arts,1,1,Macro Perspective of Tourism and Hospitality,core
+BS Hospitality Management – Culinary Arts,1,2,Food Safety Hygiene and Sanitation,core
+BS Hospitality Management – Culinary Arts,2,1,Culinary Fundamentals and Knife Skills,core
+BS Hospitality Management – Culinary Arts,2,2,Baking and Pastry Arts,core
+BS Hospitality Management – Culinary Arts,3,1,International and Asian Cuisine,core
+BS Hospitality Management – Culinary Arts,3,2,Garde Manger and Menu Engineering,core
+BS Hospitality Management – Culinary Arts,4,1,Culinary Entrepreneurship and Kitchen Management,core
+BS Hospitality Management – Culinary Arts,4,2,Culinary Practicum / OJT,core
+BS Tourism Management,1,1,Macro Perspective of Tourism and Hospitality,core
+BS Tourism Management,1,2,Philippine Culture and Tourism Geography,core
+BS Tourism Management,2,1,Global Culture and Tourism Geography,core
+BS Tourism Management,2,2,Transportation Management and Tour Guiding,core
+BS Tourism Management,3,1,Tour and Travel Management,core
+BS Tourism Management,3,2,Sustainable Tourism and Events Management,core
+BS Tourism Management,4,1,Tourism Policy Planning and Development,core
+BS Tourism Management,4,2,Tourism Practicum / OJT,core
+BS Architecture,1,1,Architectural Design 1 (Introduction to Design),core
+BS Architecture,1,1,Architectural Graphics and Visual Techniques 1,core
+BS Architecture,1,2,Architectural Design 2 (Creative Design Fundamentals),core
+BS Architecture,1,2,History of Architecture 1,core
+BS Architecture,2,1,Architectural Design 3 (Creative Design in Architectural Interiors),core
+BS Architecture,2,1,Building Technology 1 (Building Materials),core
+BS Architecture,2,2,Architectural Design 4 (Space Planning 1),core
+BS Architecture,2,2,Theory of Architecture 1,core
+BS Architecture,3,1,Architectural Design 5 (Space Planning 2),core
+BS Architecture,3,1,Building Utilities 1 (Plumbing and Sanitary Systems),core
+BS Architecture,3,2,Architectural Design 6 (Site Development Planning),core
+BS Architecture,3,2,Computer-Aided Design and Drafting (CADD),core
+BS Architecture,4,1,Architectural Design 7 (Community Architecture and Urban Design),core
+BS Architecture,4,1,Professional Practice 1 (Laws Affecting Architecture),core
+BS Architecture,4,2,Architectural Design 8 (Design of Complex Structures),core
+BS Architecture,4,2,Research Methods for Architecture,core
+BS Architecture,5,1,Architectural Design 9 (Thesis Research Writing),core
+BS Architecture,5,2,Architectural Design 10 (Thesis Research Application),core
+BS Interior Design,1,1,Interior Design 1 (Design Fundamentals),core
+BS Interior Design,1,2,Interior Graphics and Perspective Drawing,core
+BS Interior Design,2,1,Interior Materials and Construction,core
+BS Interior Design,2,2,History of Interiors and Furniture,core
+BS Interior Design,3,1,Residential and Commercial Interior Design,core
+BS Interior Design,3,2,Lighting Acoustics and Building Systems,core
+BS Interior Design,4,1,Interior Design Thesis 1,core
+BS Interior Design,4,2,Interior Design Thesis 2 & Apprenticeship,core
+BFA – Advertising Arts,1,1,Drawing 1 (Fundamentals of Drawing),core
+BFA – Advertising Arts,1,2,Color Theory and 2D Design,core
+BFA – Advertising Arts,2,1,Typography and Layout Design,core
+BFA – Advertising Arts,2,2,Advertising Photography and Copywriting,core
+BFA – Advertising Arts,3,1,Brand Identity and Packaging Design,core
+BFA – Advertising Arts,3,2,Integrated Advertising Campaigns,core
+BFA – Advertising Arts,4,1,Advertising Thesis 1,core
+BFA – Advertising Arts,4,2,Advertising Thesis 2 & Portfolio,core
+BFA – Digital Media Arts,1,1,Drawing 1 (Fundamentals of Drawing),core
+BFA – Digital Media Arts,1,2,Digital Imaging and Vector Graphics,core
+BFA – Digital Media Arts,2,1,Motion Graphics and Video Editing,core
+BFA – Digital Media Arts,2,2,Interactive UI and Web Media,core
+BFA – Digital Media Arts,3,1,3D Digital Modeling and Animation,core
+BFA – Digital Media Arts,3,2,Digital Storytelling and Visual Effects,core
+BFA – Digital Media Arts,4,1,Digital Media Thesis 1,core
+BFA – Digital Media Arts,4,2,Digital Media Thesis 2 & Portfolio,core
+BFA – Industrial Design,1,1,Drawing 1 (Fundamentals of Drawing),core
+BFA – Industrial Design,1,2,3D Form Studies and Prototyping,core
+BFA – Industrial Design,2,1,Ergonomics and Human Factors,core
+BFA – Industrial Design,2,2,Materials and Manufacturing Processes,core
+BFA – Industrial Design,3,1,Product Design Studio 1,core
+BFA – Industrial Design,3,2,CAD Modeling for Industrial Design,core
+BFA – Industrial Design,4,1,Industrial Design Thesis 1,core
+BFA – Industrial Design,4,2,Industrial Design Thesis 2 & Internship,core
+BFA – Studio Arts,1,1,Drawing 1 (Fundamentals of Drawing),core
+BFA – Studio Arts,1,2,Color Theory and Painting Fundamentals,core
+BFA – Studio Arts,2,1,Figure Drawing and Anatomy,core
+BFA – Studio Arts,2,2,Sculpture and Printmaking,core
+BFA – Studio Arts,3,1,Advanced Painting and Mixed Media,core
+BFA – Studio Arts,3,2,Art Criticism and Curatorial Practice,core
+BFA – Studio Arts,4,1,Studio Arts Thesis 1,core
+BFA – Studio Arts,4,2,Studio Arts Thesis 2 & Exhibition,core
+BFA – Fashion Design,1,1,Fashion Illustration and Drawing,core
+BFA – Fashion Design,1,2,Textiles and Pattern Drafting 1,core
+BFA – Fashion Design,2,1,Garment Construction and Draping,core
+BFA – Fashion Design,2,2,History of Costume and Fashion,core
+BFA – Fashion Design,3,1,Apparel Design Studio and Collection Development,core
+BFA – Fashion Design,3,2,Fashion Merchandising and Marketing,core
+BFA – Fashion Design,4,1,Fashion Design Thesis 1,core
+BFA – Fashion Design,4,2,Fashion Design Thesis 2 & Runway Portfolio,core
+BS Psychology,1,1,Introduction to Psychology,core
+BS Psychology,1,2,Psychological Statistics,core
+BS Psychology,2,1,Developmental Psychology,core
+BS Psychology,2,1,Theories of Personality,core
+BS Psychology,2,2,Experimental Psychology,core
+BS Psychology,2,2,Biopsychology,core
+BS Psychology,3,1,Abnormal Psychology,core
+BS Psychology,3,1,Psychological Assessment,core
+BS Psychology,3,2,Industrial / Organizational Psychology,core
+BS Psychology,3,2,Social Psychology,core
+BS Psychology,4,1,Research in Psychology 1,core
+BS Psychology,4,2,Research in Psychology 2 & Practicum,core
+BA English Language Studies,1,1,Introduction to the English Language System,core
+BA English Language Studies,1,2,Theories of Language and Language Acquisition,core
+BA English Language Studies,2,1,English Phonology and Morphology,core
+BA English Language Studies,2,2,English Syntax and Semantics,core
+BA English Language Studies,3,1,Discourse Analysis and Pragmatics,core
+BA English Language Studies,3,2,Stylistics and Technical Writing,core
+BA English Language Studies,4,1,Language Research 1,core
+BA English Language Studies,4,2,Language Research 2 & Practicum,core
+Bachelor of Elementary Education (BEEd),1,1,The Child and Adolescent Learners and Learning Principles,core
+Bachelor of Elementary Education (BEEd),1,2,The Teaching Profession,core
+Bachelor of Elementary Education (BEEd),2,1,Facilitating Learner-Centered Teaching,core
+Bachelor of Elementary Education (BEEd),2,2,Assessment in Learning 1,core
+Bachelor of Elementary Education (BEEd),3,1,Teaching Math and Science in the Elementary Grades,core
+Bachelor of Elementary Education (BEEd),3,2,Teaching English and Filipino in the Elementary Grades,core
+Bachelor of Elementary Education (BEEd),4,1,Field Study 1 and 2,core
+Bachelor of Elementary Education (BEEd),4,2,Teaching Internship,core
+BSEd – English,1,1,The Child and Adolescent Learners and Learning Principles,core
+BSEd – English,1,2,Introduction to Linguistics,core
+BSEd – English,2,1,Structure of English,core
+BSEd – English,2,2,Survey of Philippine and Afro-Asian Literature,core
+BSEd – English,3,1,Teaching and Assessment of Grammar and Literature,core
+BSEd – English,3,2,Language Education Research,core
+BSEd – English,4,1,Field Study 1 and 2,core
+BSEd – English,4,2,Teaching Internship,core
+BSEd – Filipino,1,1,The Child and Adolescent Learners and Learning Principles,core
+BSEd – Filipino,1,2,Introduksyon sa Pag-aaral ng Wika,core
+BSEd – Filipino,2,1,Estruktura ng Wikang Filipino,core
+BSEd – Filipino,2,2,Panitikan ng Pilipinas,core
+BSEd – Filipino,3,1,Pagtuturo at Pagtataya sa Makrong Kasanayang Pangwika,core
+BSEd – Filipino,3,2,Pananaliksik sa Edukasyong Pangwika,core
+BSEd – Filipino,4,1,Field Study 1 and 2,core
+BSEd – Filipino,4,2,Teaching Internship,core
+BSEd – Mathematics,1,1,The Child and Adolescent Learners and Learning Principles,core
+BSEd – Mathematics,1,2,College and Advanced Algebra,core
+BSEd – Mathematics,2,1,Trigonometry and Analytic Geometry,core
+BSEd – Mathematics,2,2,Calculus 1 and Probability,core
+BSEd – Mathematics,3,1,Linear Algebra and Abstract Algebra,core
+BSEd – Mathematics,3,2,Principles and Strategies in Teaching Mathematics,core
+BSEd – Mathematics,4,1,Field Study 1 and 2,core
+BSEd – Mathematics,4,2,Teaching Internship,core
+BSEd – Science,1,1,The Child and Adolescent Learners and Learning Principles,core
+BSEd – Science,1,2,Inorganic and Organic Chemistry,core
+BSEd – Science,2,1,General Biology and Genetics,core
+BSEd – Science,2,2,Electricity Magnetism and Optics,core
+BSEd – Science,3,1,Earth Science and Astronomy,core
+BSEd – Science,3,2,The Teaching of Science,core
+BSEd – Science,4,1,Field Study 1 and 2,core
+BSEd – Science,4,2,Teaching Internship,core

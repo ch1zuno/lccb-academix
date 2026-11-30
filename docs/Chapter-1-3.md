@@ -106,36 +106,30 @@ This research provides IT students who want to develop institutional record syst
 This section establishes the specific boundaries of the research by defining the exact features, target users, and deployment environment of the proposed system. It clearly outlines the operational capabilities included in the project, as well as the technical constraints and omitted functionalities necessary to ensure a realistic development timeline.
 
 ### Scope
-
 The study focuses on the development and implementation of a web-based peer tutoring and incentive ledger system tailored specifically for the operations of La Consolacion College Bacolod. The system's primary capabilities are bound by the following features:
 
-**Referral Management:** A faculty-and-superadmin module for flagging at-risk learners. Each referral records the learner, subject, urgency, topic, and required number of hours, and is tracked through a strict lifecycle (flagged → assigned → in-progress → resolved) with a provision that the referral auto-resolves when its remaining hours reach zero.
-
-**Tutor Matching and Booking:** A public tutor directory filterable by subject accreditation and availability, and a learner matching wizard that produces session requests carrying topic and preferred date and time. Only tutors accredited for the requested subject may accept, and double-accept is prevented at the server level.
-
-**Session Check-In:** A two-party attendance verification module. The tutor stages a one-time identification token (a six-digit OTP pair) with a ten-minute, single-use validity; both participants must confirm the same token before the session officially starts. A secondary physical channel allows a fingerprint-capable device to import a session roster and verify participants through a secured device key.
-
-**Session Wrap-Up (Incentive Ledger Core):** A single atomic transaction that closes the session by recording the tutor's notes and the learner's 1–5 rating, debiting the hours from the referral, crediting the points ledger (+50 to the tutor, +25 to the learner), and awarding achievement badges.
-
-**Rewards Catalog and Redemption:** An official campus catalog of rewards priced in community points, with server-side stock control (row-locked decrements), a ledger debit, and an automatically generated voucher on successful redemption.
-
-**Tutor Accreditation:** A learner-initiated application (subjects + supporting documents of academic achievement), a one-shot qualification examination graded by the server (correct answers are never exposed to the client), and a superadmin approval board that formally sets the tutor's verified status and certifying officer.
-
-**Institutional Analytics and Public View:** A superadmin dashboard of aggregated KPIs, six-week trends, and department-level statistics; and an anonymous public landing page showing live totals (verified tutors, hours delivered, points issued) as an official community ledger.
+1. **Referral Management:** A faculty-and-superadmin module for flagging at-risk learners. Each referral records the learner, subject, urgency, topic, and required number of hours, and is tracked through a strict lifecycle (**flagged → assigned → in-progress → resolved / rejected**), with a provision that the referral auto-resolves when its remaining hours reach zero. Sensitive remediation notes are encrypted end-to-end at rest (`enc:v1:<base64>`) using AES-256-GCM. Faculty may reject unneeded referrals, superadmins may remove rejected entries, and referral records can be exported into formula-safe CSV reports.
+2. **Tutor Matching and Dual-Mode Booking:** A public tutor directory filterable by subject accreditation, availability, and session mode (Online vs. Face-to-Face), and a learner matching wizard that produces session requests carrying topic, preferred date, time, and mode. For Face-to-Face sessions, bookings are strictly bound to an approved campus venue whitelist (`campus_venues` table) with real-time time-slot collision avoidance (`rangesOverlap`). Only tutors accredited for the requested subject may accept, and double-booking is strictly prevented by a server-level unique constraint (`uq_sessions_active_slot`).
+3. **Dual Session Execution (Online Live Classroom & Offline Campus Venues):**
+   - **Online Mode:** An integrated WebRTC Live Classroom powered by Jitsi Meet utilizing deterministic, unguessable room derivation via HMAC-SHA256 (`tutoring-<32hex>`), Centrifugo real-time WebSocket signaling for chat, whiteboard sync, and client-side vector PDF notes compilation (zero server-side plaintext storage).
+   - **Face-to-Face Mode:** Physical meetings conducted at approved campus venues (e.g. Library Discussion Rooms, Learning Resource Center) preventing unmonitored off-campus meetings.
+4. **Dual Cryptographic Check-In & Anti-Ghost Verification:** A two-party attendance verification module. The tutor stages a one-time identification token (both high-entropy QR code and 6-digit random OTP) with a ten-minute validity. Both participants must independently confirm the token from separate authenticated devices before the session officially starts. The system enforces a dual-confirmation threshold (confirmations >= 2) under row-level database locks (`SELECT ... FOR UPDATE`), and correlates client IP addresses and User-Agent fingerprints across check-ins (`sameClientHint`) to log warnings against proxy attendance. A secondary physical channel allows a fingerprint-capable device to import a session roster (`/device/import-roster`) and verify participants (`/device/verify`) through a secured device key (`X-Device-Key`).
+5. **Session Wrap-Up, Duration Floor & Anti-Farming Ledger:** A single atomic transaction closing the session by recording tutor notes, learner 1–5 ratings, and debiting hours from the referral. To prevent point farming, the system measures duration strictly on the server: sessions ended below the minimum duration threshold (`minSessionPointsSeconds`, 15 minutes) or lacking verified presence overlap award zero points, zero referral hours, and are automatically flagged with `needs_faculty_review = true`. Completed valid sessions enforce rolling weekly caps (500 points for tutors, 250 points for learners), credit the points ledger (+50 tutor, +25 learner), and award milestone badges.
+6. **Rewards Catalog and Redemption:** An official campus catalog of rewards priced in community points, with server-side stock control (row-locked `FOR UPDATE` decrements), a ledger debit against validated user balances, and an automatically generated voucher (`LCCB-XXXXXXXX`) on successful redemption.
+7. **Tutor Accreditation & Encrypted Document Ingestion:** A learner-initiated application (target subjects, academic achievement notes, and supporting achievement documents). Uploaded school records (transcripts, Certificates of Registration, and grade slips up to 5 files, 4 MB each) are secured using **AES-256-GCM authenticated encryption at rest** packed as `[12-byte IV][16-byte Tag][Ciphertext]` with SHA-256 integrity checksums (`sha256_hash`), stored in private Cloudflare R2 buckets with zero public URLs and private anti-cache streaming. Applicants undergo a one-shot, 30-minute server-timed qualification examination (answers are never exposed to the client). Superadmins review applications on a dedicated approval board where approval is strictly blocked until the exam is passed and at least one encrypted document is attached.
+8. **Superadmin Governance & Step-Up 2FA:** Superadmin access is protected by RFC 6238 TOTP Two-Factor Authentication (Google Authenticator / Authy) with AES-encrypted secrets and single-use recovery codes. Destructive administrative actions (tutor suspension, session revocation, referral deletion, CSV exports) require **Step-Up Authentication (`requireStepUp`)** with a 10-minute token. Superadmins are subject to a 2-hour hard session cap and a **30-minute idle inactivity timeout** (`SUPERADMIN_IDLE_TIMEOUT_MS`). One-click tutor suspension atomically revokes accreditation, disables booking availability, and increments `token_version` to terminate all active sessions globally.
+9. **Session Security & Audit Logging:** An append-only `audit_log` protected by database triggers that records administrative approvals, exam attempts, redemptions, cancellations, supervisor room entries, and authentication events with actor IDs, IP addresses, and JSON payloads. Authentication utilizes institutional Google OAuth restricted to `@lccbonline.edu.ph` and `@lccbacolod.edu.ph` domains, alongside JSON Web Tokens (JWT) stored in HttpOnly, SameSite=Strict cookies with database `token_version` tracking for immediate multi-device session revocation.
+10. **Institutional Analytics and Public View:** A superadmin dashboard of aggregated CTE-powered KPIs, six-week trends, and department-level statistics; and an anonymous public landing page showing live community ledger totals (verified tutors, hours delivered, points issued, active subjects, and honor roll).
+11. **Data Privacy and Retention Compliance:** Automated data subject export (`npm run db:export`) and retention purge routines (`npm run db:purge`) compliant with the Philippine Data Privacy Act of 2012 (RA 10173).
 
 ### Limitations of the Study
-
 To ensure the project remains focused and achievable, the proposed system is subject to the following limitations:
 
-**Notification Delivery:** Notifications are delivered in-app only. The system does not integrate SMS or e-mail gateways, so urgent alerts (a referral flag, a check-in window opening) still rely on the college's existing informal channels to reach students quickly.
-
-**Payment Processing:** The system calculates point debits and issues vouchers, but the physical release of rewards is handled manually by the campus office. It does not process e-wallet (GCash/Maya) or cash transactions directly through the software.
-
-**Real-Time Biometric Sync:** The system does not pull fingerprint logs live from the physical device over the cloud. The device posts imported rosters and verification records through its own secured HTTPS client (batch processing), keeping the web application independent of any specific hardware vendor.
-
-**Native Mobile Application:** The system is a responsive web application accessed through a standard browser. Learners and tutors cannot install a native Android/iOS package, and offline check-in requires an active network connection to the school's server.
-
-**Academic Records Integration:** The system's analytics are limited to the data it captures. It does not import grades from the registrar or connect to the Learning Management System; referral urgency and progress are judged by faculty, not automatically predicted.
+1. **Notification Delivery:** Notifications are delivered in-app only. The system does not integrate SMS or external e-mail gateways, so urgent alerts (a referral flag, a check-in window opening) rely on in-app polling or existing institutional communication channels.
+2. **Payment Processing:** The system calculates point debits and issues claim vouchers, but the physical release of merchandise or privileges is handled manually by the campus office. It does not process cash or e-wallet transactions (GCash/Maya).
+3. **Real-Time Biometric Sync:** The system does not pull live fingerprint streams over the cloud. The physical device operates in batch mode, importing session rosters and posting verification records over HTTPS with an API authentication key, keeping the web application independent of specific biometric hardware vendors.
+4. **Native Mobile Application:** The system is built as a responsive Progressive Web Application (PWA) accessed through standard web browsers. Offline session check-in requires an active network connection to the school's server.
+5. **Academic Records Integration:** The system's analytics are limited to the data it captures. It does not directly interface with the registrar's live database or the campus Learning Management System (LMS); referral urgency and academic evaluation remain under faculty discretion.
 
 ---
 
@@ -143,95 +137,93 @@ To ensure the project remains focused and achievable, the proposed system is sub
 
 For the purpose of clarity and better understanding of this study, the following terms are defined conceptually and operationally:
 
-**Accreditation**
+- **Accreditation:**  
+  *Conceptual:* The formal process by which an institution certifies that an individual possesses the competence to perform a specific service or role.  
+  *Operational:* The workflow in the system where a learner submits an application with AES-256-GCM encrypted supporting documents (up to 5 files, 4 MB each), completes a 30-minute server-graded qualification exam, and receives superadmin approval, which flags the account as an officially verified tutor (`is_verified = true`, `certified_by_id`).
 
-*Conceptual:* The formal process by which an institution certifies that an individual possesses the competence to perform a specific service or role.
+- **AES-256-GCM (Authenticated Encryption):**  
+  *Conceptual:* A high-security symmetric key cipher that simultaneously provides data confidentiality and cryptographic authenticity verification.  
+  *Operational:* The encryption standard implemented in `record-crypto.js` to secure sensitive student school documents (transcripts, COR, grade slips) and faculty referral notes at rest in packed binary format `[12-byte IV][16-byte Tag][Ciphertext]` with SHA-256 integrity verification, rejecting tampered files immediately.
 
-*Operational:* The workflow in the system where a learner submits an application with supporting documents, passes a one-shot server-graded qualification exam, and shortly receives the superadmin's (dean's) approval, which flags his or her account as an official verified tutor.
+- **Attendance Credit:**  
+  *Conceptual:* An official recognition of a person's verified presence at a scheduled activity.  
+  *Operational:* The +25 community points automatically posted to a learner's ledger when a checked-in session meeting the duration floor is wrapped up.
 
-**Attendance Credit**
+- **Audit Log / Audit Trail:**  
+  *Conceptual:* A secure, chronological record of system activities that enables the reconstruction and examination of events.  
+  *Operational:* The database-trigger protected, append-only `audit_log` table recording actor IDs, IP addresses, action types, entity references, and JSON detail payloads for all critical transactions (logins, password rotations, approvals, redemptions, exam attempts, cancellations).
 
-*Conceptual:* An official recognition of a person's verified presence at a scheduled activity.
+- **Badge:**  
+  *Conceptual:* A visual emblem awarded to recognize the completion of a notable accomplishment.  
+  *Operational:* The achievement markers (e.g., "First Session", "Rising Star") the system automatically grants upon completing specified milestones during session wrap-up transactions.
 
-*Operational:* The +25 community points automatically posted to a learner's ledger when a checked-in session is wrapped up.
+- **Campus Venues:**  
+  *Conceptual:* Designated, authorized physical premises recognized by the institution for academic activities.  
+  *Operational:* The whitelist of active physical spaces registered in the `campus_venues` table (e.g., Library Discussion Rooms, Learning Resource Center) with real-time time collision prevention (`rangesOverlap`) to which Face-to-Face tutoring sessions are strictly bound.
 
-**Badge**
+- **Check-In (Dual Verification):**  
+  *Conceptual:* The act of registering one's presence at a scheduled event or session.  
+  *Operational:* The two-party verification step where both tutor and learner independently confirm the same 10-minute token (QR code or 6-digit OTP) from separate authenticated devices, requiring two confirmations (confirmations >= 2) under row locks (`SELECT ... FOR UPDATE`) before the session status becomes `in-progress`.
 
-*Conceptual:* A visual emblem awarded to recognize the completion of a notable accomplishment.
+- **Community Points:**  
+  *Conceptual:* A unit-based incentive currency earned through verified service or participation and redeemable for benefits.  
+  *Operational:* The ledger entries (+50 to tutors, +25 to learners) issued only upon completion of a double-confirmed session meeting the duration floor, subject to rolling weekly anti-farming caps (500 pts for tutors, 250 pts for learners), permanently recorded in an append-only ledger and redeemable from the campus rewards catalog.
 
-*Operational:* The achievement markers (e.g., "First Session") that the system automatically grants to the tutor after completed wrap-up transactions.
+- **Dual Session Modes (Online & Face-to-Face):**  
+  *Conceptual:* Alternative delivery modalities enabling both remote and in-person academic support.  
+  *Operational:* The system infrastructure supporting Online sessions via an integrated WebRTC Live Classroom (Jitsi video with HMAC-SHA256 derived room names) and Face-to-Face sessions via approved campus venue reservations with time-slot conflict detection.
 
-**Check-In**
+- **Duration Floor & Faculty Oversight:**  
+  *Conceptual:* A programmatic threshold of active engagement required to validate participation credit.  
+  *Operational:* The server-measured duration requirement (`minSessionPointsSeconds`, 15 minutes) below which a session awards zero points, zero referral hours, and flags `needs_faculty_review = true` on the faculty dashboard.
 
-*Conceptual:* The act of registering one's presence at a scheduled event or session.
+- **JWT (JSON Web Token):**  
+  *Conceptual:* An open-standard, digitally signed token used to securely verify a user's identity between software systems.  
+  *Operational:* The digitally signed authentication token transmitted via HttpOnly, SameSite=Strict cookies, validated against a database `token_version` column to enable immediate global session revocation upon password rotation, account logout, or tutor suspension.
 
-*Operational:* The two-party verification step in the system where both tutor and learner confirm the same one-time token (or where a device verifies participants by fingerprint) before a session is allowed to start.
+- **Ledger (Points Ledger):**  
+  *Conceptual:* A permanent, append-only record of every value-generating or value-consuming transaction in a system.  
+  *Operational:* The system's authoritative `points_ledger` table, protected by PostgreSQL database triggers that strictly prohibit UPDATE and DELETE operations, serving as the official financial audit trail of student incentives.
 
-**Community Points**
+- **Learner / Tutee:**  
+  *Conceptual:* A student who has been identified as needing remediation in a specific subject area.  
+  *Operational:* The user role that receives faculty referrals, searches accredited tutors, books sessions, confirms check-ins, and redeems points toward campus rewards.
 
-*Conceptual:* A unit-based incentive currency earned through verified service or participation and redeemable for benefits.
+- **OTP (One-Time Password) Token:**  
+  *Conceptual:* A temporary, single-use password used to verify identity for a single event within a limited time window.  
+  *Operational:* The six-digit code pair or high-entropy QR code staged by the tutor with a ten-minute validity, which both participants must confirm once each before the session starts; reuse and expired tokens are rejected.
 
-*Operational:* The ledger entries (+50 to tutors, +25 to learners) issued only upon completion of a double-confirmed session, recorded permanently and redeemable from the rewards catalog.
+- **Referral:**  
+  *Conceptual:* A formal recommendation directing a person toward a specific support service.  
+  *Operational:* The faculty-initiated record carrying a learner, subject, urgency, topic, and required hours, with encrypted remediation notes, tracked through the lifecycle statuses `flagged`, `assigned`, `in-progress`, `resolved`, and `rejected`.
 
-**JWT (JSON Web Token)**
+- **Rewards Catalog:**  
+  *Conceptual:* An official list of items or privileges available to participants in exchange for their accumulated reward currency.  
+  *Operational:* The college's official list of campus perks (library passes, photocopy vouchers, printing credits) priced in community points, featuring row-locked `FOR UPDATE` stock decrementing and unique voucher issuance per successful redemption.
 
-*Conceptual:* An open-standard, digitally signed token used to securely verify a user's identity between software systems.
+- **Session:**  
+  *Conceptual:* A scheduled, bounded meeting between a service provider and a recipient for a specific purpose.  
+  *Operational:* The booked tutoring hour between an accredited tutor and a learner, carrying a topic, subject, date, time, venue/online room, numeric duration, and a status progressing from `upcoming` through `in-progress` to `completed`.
 
-*Operational:* The signed token issued upon login that every subsequent request from the learner, tutor, faculty, or superadmin presents to prove their session.
+- **Step-Up Authentication (2FA):**  
+  *Conceptual:* An elevated security check requiring re-authentication before executing sensitive or destructive operations.  
+  *Operational:* The RFC 6238 TOTP / password verification challenge required by superadmins (`requireStepUp`) yielding a 10-minute token (`x-step-up-token`) before performing tutor suspensions, session revocations, referral deletions, or data exports.
 
-**Ledger (Points Ledger)**
+- **Superadmin:**  
+  *Conceptual:* The highest-level administrator of a system, with unrestricted access to all modules and data.  
+  *Operational:* The dean-level role that manages tutor accreditation approvals, rewards stock, referral oversight, audit logs, and institutional analytics, secured by a 2-hour hard session cap, a 30-minute idle inactivity timeout, and TOTP 2FA.
 
-*Conceptual:* A permanent, append-only record of every value-generating or value-consuming transaction in a system.
+- **Token Versioning:**  
+  *Conceptual:* A stateful invalidation mechanism used to revoke cryptographically signed stateless tokens.  
+  *Operational:* The integer counter `token_version` stored in the `users` table, which is incremented upon password changes, global logout requests, or tutor suspensions to immediately invalidate all pre-existing JWTs across all devices.
 
-*Operational:* The system's single authoritative table of every point issuance and debit — credits for wrap-ups, debits for redemptions — which serves as the official audit trail of the college's tutoring incentives.
+- **Voucher:**  
+  *Conceptual:* A document or alphanumeric code that entitles its holder to claim a specific good or privilege.  
+  *Operational:* The automatically generated, cryptographically random claim code (e.g., "LCCB-A6CC65C0") issued to a learner's account upon a successful points redemption transaction.
 
-**Learner / Tutee**
-
-*Conceptual:* A student who has been identified as needing remediation in a specific subject area.
-
-*Operational:* The user role that receives faculty referrals, searches accredited tutors, books sessions, confirms check-ins, and earns attendance credits toward reward redemption.
-
-**OTP (One-Time Password) Token**
-
-*Conceptual:* A temporary, single-use password used to verify identity for a single event within a limited time window.
-
-*Operational:* The six-digit code pair (e.g., "836701-793354") staged by the tutor with a ten-minute validity, which both participants must confirm once each before the session starts; reuse is rejected.
-
-**Referral**
-
-*Conceptual:* A formal recommendation directing a person toward a specific support service.
-
-*Operational:* The faculty-initiated record carrying a learner, subject, urgency, topic, and required hours, tracked through the statuses flagged, assigned, in-progress, and resolved.
-
-**Rewards Catalog**
-
-*Conceptual:* An official list of items or privileges available to participants in exchange for their accumulated reward currency.
-
-*Operational:* The college's official list of campus perks — the Library Extended Hours Pass, Free Photocopying (100 pages), Campus Printing Credits (50 pages), and the Cafeteria Meal Voucher — priced in community points, with server-enforced stock levels and voucher issuance per successful redemption.
-
-**Session**
-
-*Conceptual:* A scheduled, bounded meeting between a service provider and a recipient for a specific purpose.
-
-*Operational:* The booked tutoring hour between an accredited tutor and a learner, carrying a topic, subject, date, time, room, numeric duration, and a status progresses from upcoming through in-progress to completed.
-
-**Superadmin**
-
-*Conceptual:* The highest-level administrator of a system, with unrestricted access to all modules and data.
-
-*Operational:* The dean-level role that manages tutor accreditation approvals and referral oversight and holds full access to all institutional analytics for the college.
-
-**Voucher**
-
-*Conceptual:* A printed document that entitles its holder to claim a specific good or privilege.
-
-*Operational:* The automatically generated claim code (e.g., "LCCB-A6CC65C0") issued to a learner's account upon a successful points redemption.
-
-**Wrap-Up**
-
-*Conceptual:* The formal closing stage of an activity in which results are evaluated and recorded.
-
-*Operational:* The single atomic transaction in the system that ends a session, saves the tutor's notes and the learner's 1–5 rating, debits hours from the referral, auto-resolves exhausted referrals, and posts points and badges to the ledger.
+- **Wrap-Up:**  
+  *Conceptual:* The formal closing stage of an activity in which results are evaluated and recorded.  
+  *Operational:* The single atomic database transaction that ends a session, saves AES-256-GCM encrypted tutor notes and learner rating, validates the 15-minute duration floor, debits hours from the referral, auto-resolves exhausted referrals, and posts points and badges to the ledger.
 
 ---
 
@@ -299,65 +291,89 @@ The **Superadmin**, who represents the dean or department head, formally approve
 
 ## Data Flow Diagram (Level 0 DFD)
 
-The Data Flow Diagram at Level 0 presented below provides a more detailed representation of the internal processes of the LCCB Academix system. Unlike the CFD, the DFD decomposes the system into its six major processes and shows how data flows between external entities, processes, and data stores. Each process is numbered and labeled to clearly indicate its function, and the data stores are represented using the standard open-ended rectangle notation, identified as DS1 through DS7.
+The Data Flow Diagram at Level 0 decomposes the central system into its seven major processes and identifies the underlying data stores, represented using the standard open-ended rectangle notation as DS1 through DS7:
 
-**Process 1 (P1), Login and Authentication,** handles the verification of user credentials against the users data store (DS1) and issues a signed session token (JWT) with the user's role upon successful validation. All four human entities — Superadmin, Faculty, Accredited Tutor, and Learner — interact with this process. **Process 2 (P2), Referral Management,** is operated by the Faculty and Superadmin entities and records referrals into the referrals data store (DS2), tracks their lifecycle status (flagged → assigned → in-progress → resolved), and feeds referral positions to the analytics process. **Process 3 (P3), Matching and Session Request,** is the core dispatch process: the Learner sends a search (subject accreditation and availability), the process matches it against accreditation data within the subjects-and-accreditations data store (DS7), and a tutor's acceptance writes the resulting session to the sessions data store (DS3), with double-accept prevented at the server level.
+- **DS1: Users & Profiles** (`users`, `user_subjects`, `tutor_availability`): Stores credentials, roles, profile bios, department affiliations, accreditation status, and `token_version` counters.
+- **DS2: Referrals** (`referrals`): Stores faculty-initiated remedial referrals, urgency levels, remaining hours, and lifecycle statuses (`flagged`, `assigned`, `in-progress`, `resolved`, `rejected`), with AES-256-GCM encrypted referral notes.
+- **DS3: Sessions & Attendance** (`sessions`, `session_check_ins`, `check_in_tokens`, `session_requests`): Stores scheduled bookings, active slot locks, mode configurations (online Live Classroom vs. campus venue), 10-minute check-in tokens, and dual-party confirmation timestamps.
+- **DS4: Points Ledger** (`points_ledger`): Stores an append-only, trigger-protected ledger of all credit (+50 tutor, +25 learner) and debit (redemption) point movements, guarded by duration floor checks.
+- **DS5: Rewards & Redemptions** (`rewards`, `redemptions`): Stores campus perks catalog, stock quantities, and issued redemption claim vouchers (`LCCB-XXXXXXXX`).
+- **DS6: Tutor Applications & Supporting Documents** (`tutor_applications`, `application_subjects`, `application_documents`, `exam_questions`): Stores accreditation applications, AES-256-GCM encrypted document attachments stored in Cloudflare R2 private storage with SHA-256 checksums, and server-side exam scoring records.
+- **DS7: Audit Log** (`audit_log`): Stores an append-only, trigger-protected record of high-value administrative and security operations (logins, approvals, redemptions, cancellations, exam resets, step-up verifications).
 
-**Process 4 (P4), Check-In and Verification,** receives the one-time token staged by the Tutor, the confirmations from both the Learner and the Tutor (each token usable once within a ten-minute window), and roster/fingerprint verifications passed from the Biometric Device; it writes confirmed attendance rows into DS3 and starts the session when both confirmations are present. **Process 5 (P5), Wrap-Up and Incentive Ledger,** receives the notes and 1–5 rating submitted at the session's end, debits the hours from the referral record in DS2 (auto-resolving referrals at zero hours remaining), and posts the tutor's and learner's credits, badges, and the wrap-up audit trail into the points ledger data store (DS4). **Process 6 (P6), Rewards Redemption,** receives the learner's redemption request, applies row-locked stock decrements and ledger debits against the rewards data store (DS5), and issues a voucher back to the Learner at the point of purchase; accreditation applications and the one-shot, server-graded examination answers are also held and graded against the applications data store (DS6), with the Superadmin's approval (or rejection) writing the dean's certification back into DS1. Together, these six processes represent the complete operational scope of the LCCB Academix Peer Tutoring and Incentive Ledger System.
+### Process Descriptions
+
+- **Process 1 (P1) — Login, Authentication, and Session Security:** Handles credential verification against DS1 using bcrypt password hashing alongside institutional Google OAuth domain whitelisting (`@lccbonline.edu.ph` and `@lccbacolod.edu.ph`). Upon successful validation, issues signed JSON Web Tokens (JWT) with role-tiered expiration lifetimes (Superadmin: 2 hours, Tutor: 12 hours, Learner: 48 hours) transmitted via HttpOnly, SameSite=Strict cookies with a 30-minute idle inactivity timeout. Enforces RFC 6238 TOTP two-factor authentication (2FA) with a 10-minute Step-Up re-authentication window for privileged administrative actions. Checks `token_version` on every authenticated request to support instant session revocation upon password change, account suspension, or global logout. Failed login attempts are throttled by an IP-based rate limiter.
+- **Process 2 (P2) — Referral Management:** Operated by Faculty and Superadmin to record at-risk learners into DS2. Enforces the referral lifecycle (`flagged → assigned → in-progress → resolved / rejected`) with sensitive pedagogical notes encrypted at rest via AES-256-GCM. Provides filtering, tutor assignment, rejection handling, and formula-safe CSV data export for departmental meetings.
+- **Process 3 (P3) — Matching and Session Request:** Allows learners to search accredited, available tutors in DS1. Supports dual session modes: Online Live Classroom and Face-to-Face Campus Venues. Online sessions provision WebRTC video rooms on Jitsi Meet with HMAC-SHA256 derived room names (`tutoring-<32hex>`), Centrifugo WSS signaling, and in-session PDF exports. Offline sessions require selection of approved campus venues (`campus_venues` whitelist) and enforce `rangesOverlap` collision checks alongside server-side unique constraints (`uq_sessions_active_slot`) to prevent double-booking.
+- **Process 4 (P4) — Check-In and Verification:** Delivers a dual check-in mechanism supporting both QR code scanning and 6-digit OTP code pairs staged by tutors with 10-minute time-bound validity. Enforces a dual-confirmation threshold (confirmations >= 2) under row-level database locking (`SELECT ... FOR UPDATE`) to prevent race conditions. Runs anti-collusion device fingerprinting (`sameClientHint`) that flags identical IP and User-Agent signatures. Also receives batch roster import and fingerprint verification events from the physical Biometric Device. Transitions session status to `in-progress` once dual confirmation is established.
+- **Process 5 (P5) — Wrap-Up and Incentive Ledger:** Executes a single atomic database transaction at session conclusion. Enforces an automated session duration floor (`minSessionPointsSeconds`, 15 minutes minimum); premature terminations award zero points, deduct zero referral hours, and auto-flag `needs_faculty_review = true` for administrative audit. Valid sessions record AES-256-GCM encrypted tutor notes and learner 1–5 ratings, debit session duration from DS2 referral hours (auto-resolving at zero hours remaining), evaluate rolling 7-day weekly caps (500 pts tutor, 250 pts learner), append credits to DS4, and award milestone badges.
+- **Process 6 (P6) — Rewards Redemption:** Receives point redemption requests from learners. Evaluates current balances against DS4 using `FOR UPDATE` row-locking, decrements inventory stock in DS5, posts debit ledger rows to DS4, logs an audit entry in DS7, and issues an alphanumeric claim voucher (`LCCB-XXXXXXXX`).
+- **Process 7 (P7) — Tutor Accreditation and Examination:** Manages the candidate accreditation workflow. Ingests supporting academic achievement documents (up to 5 files, 4 MB each) validated via MIME and magic-byte signature sniffing, encrypts payloads at rest via AES-256-GCM authenticated encryption with SHA-256 integrity checksums, and stores them in Cloudflare R2 private storage with zero public URLs. Administers a 30-minute server-timed qualification examination where answer keys remain server-side. Provides superadmins with a Step-Up 2FA protected approval board where approval is strictly blocked unless the exam is passed and at least one document is attached, with an option to reset stranded exam attempts.
 
 ```mermaid
 flowchart TB
     FAC([Faculty / Adviser]) & LEA([Learner / Tutee]) & TUT([Accredited Student-Tutor]) & ADM([Superadmin]) & DEV([Biometric / Check-In Device]) & PUB([General Public / Visitor])
 
-    P1["P1 — Login & Authentication"]
+    P1["P1 — Login, Auth & Session Security"]
     P2["P2 — Referral Management"]
-    P3["P3 — Matching & Session Request"]
-    P4["P4 — Check-In & Verification"]
+    P3["P3 — Matching & Dual-Mode Booking"]
+    P4["P4 — Dual Check-In & Verification"]
     P5["P5 — Wrap-Up & Incentive Ledger"]
-    P6["P6 — Rewards & Accreditation Services"]
+    P6["P6 — Rewards Redemption"]
+    P7["P7 — Accreditation & Examination"]
 
-    D1[("DS1 — Users")]
-    D2[("DS2 — Referrals")]
+    D1[("DS1 — Users & Profiles")]
+    D2[("DS2 — Referrals (Encrypted Notes)")]
     D3[("DS3 — Sessions & Check-Ins")]
-    D4[("DS4 — Points Ledger")]
-    D5[("DS5 — Rewards")]
-    D6[("DS6 — Applications (Exams)")]
-    D7[("DS7 — Subjects & Accreditations")]
+    D4[("DS4 — Points Ledger (Trigger-Locked)")]
+    D5[("DS5 — Rewards & Vouchers")]
+    D6[("DS6 — Tutor Apps (AES-256-GCM & Exams)")]
+    D7[("DS7 — Trigger-Enforced Audit Log")]
 
     FAC -- credentials --> P1
     LEA -- credentials --> P1
     TUT -- credentials --> P1
-    ADM -- credentials --> P1
+    ADM -- credentials + 2FA / Step-Up --> P1
     P1 <--> D1
-    P1 -- signed JWT + role --> FAC & LEA & TUT & ADM
+    P1 -- signed JWT + role cookies --> FAC & LEA & TUT & ADM
+    P1 -- audit event --> D7
 
-    FAC -- referral details --> P2
+    FAC -- referral details (encrypted notes) --> P2
     ADM -- assign / oversee --> P2
     P2 <--> D2
     P2 -- status & remaining hours --> FAC
 
-    LEA -- subject & availability filters --> P3
+    LEA -- subject & mode filters (online/f2f) --> P3
     TUT -- accept / decline request --> P3
-    P3 <--o accreditation match -->o D7
-    P3 -- session record --> D3
+    P3 <--> D1
+    P3 -- active slot lock & session record --> D3
 
-    TUT -- staged OTP/QR token --> P4
-    LEA -- check-in confirmation --> P4
+    TUT -- staged QR/OTP token --> P4
+    LEA -- QR scan / OTP confirmation --> P4
     DEV -- roster + fingerprint events --> P4
-    P4 -- attendance rows & session start --> D3
+    P4 -- attendance rows & session in-progress --> D3
 
-    TUT -- notes + rating --> P5
-    LEA -- confirmation of wrap-up --> P5
-    P5 -- hour debit --> D2
-    P5 -- +50 / +25 credits, badges, audit trail --> D4
+    TUT -- notes (encrypted) + ratings --> P5
+    LEA -- wrap-up confirmation --> P5
+    P5 -- debit referral hours --> D2
+    P5 -- duration floor check + credit points & badges --> D4
+    P5 -- auto-flag if < 15 min --> D2
 
-    LEA -- redeem / apply --> P6
-    P6 <--o stock & vouchers -->o D5
-    P6 <--o exam answers & grades -->o D6
-    ADM -- approve / reject accreditation --> P6
-    PUB -- anonymous request --> P6
-    P6 -- live totals & vouchers --> PUB
-    P6 -- serve analytics KPIs --> ADM
+    LEA -- redeem points --> P6
+    P6 <--> D5
+    P6 -- row-locked point debit --> D4
+    P6 -- voucher LCCB-XXXX & audit log --> D7
+
+    LEA -- application + encrypted documents --> P7
+    LEA -- exam answers (server-timed) --> P7
+    P7 <--> D6
+    ADM -- step-up approval / reset exam --> P7
+    P7 -- update verified tutor role --> D1
+    P7 -- audit log --> D7
+
+    PUB -- anonymous request --> D4
+    PUB -- live ledger totals --> PUB
 ```
 
 **Figure 2. Data Flow Diagram — Level 0 (DFD) of the LCCB Academix Peer Tutoring and Incentive Ledger System**
