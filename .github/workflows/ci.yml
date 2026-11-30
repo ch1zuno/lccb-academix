@@ -27,7 +27,12 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/lccb_academix
-      JWT_SECRET: ci-only-jwt-secret
+      E2E_DATABASE_URL: postgres://postgres:postgres@localhost:5432/lccb_academix
+      JWT_SECRET: ci-only-jwt-secret-minimum-32-chars-ok
+      RECORDS_ENCRYPTION_KEY: ci-only-records-key-minimum-32-chars-ok
+      TOTP_ENCRYPTION_KEY: ci-only-totp-key-minimum-32-chars-ok
+      CENTRIFUGO_SECRET: ci-only-centrifugo-secret-key-at-least-32-chars
+      CENTRIFUGO_PROXY_SECRET: ci-only-centrifugo-proxy-secret-at-least-32-chars
       DEMO_MODE: "1"
       PORT: 4000
       FRONTEND_ORIGIN: http://localhost:5173
@@ -38,19 +43,17 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Install PostgreSQL client
-        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Reset schema, migrations, and seed
+        run: npm run db:reset
 
-      - name: Create schema and seed
-        run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/schema.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/seed.sql
+      - name: Verify db:migrate is a clean no-op after reset
+        run: npm run db:migrate
 
       - name: Unit tests
         run: npm test
@@ -75,7 +78,17 @@ jobs:
           exit 1
 
       - name: End-to-end suite
-        run: node server/scripts/e2e-all.js
+        run: npm run test:e2e
+
+      - name: Realtime, video, and encrypted records tests
+        run: |
+          npm run test:realtime
+          npm run test:video
+          node server/scripts/test-demo-boot.mjs
+          node server/scripts/test-encrypted-records.mjs
+
+      - name: Data-subject export smoke test
+        run: npm run db:export -- TE-128
 
       - name: Stage demo showcase and prove readiness
         run: |
