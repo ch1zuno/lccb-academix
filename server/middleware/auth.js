@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
-import { pool } from '../db.js';
+import { query } from '../db.js';
 import { config } from '../config.js';
 import {
   requestToken,
@@ -38,7 +38,7 @@ function hasValidStepUpHeader(req, user) {
   const raw = req.headers?.['x-step-up-token'];
   if (!raw || typeof raw !== 'string') return false;
   try {
-    const payload = jwt.verify(raw.trim(), config.jwtSecret);
+    const payload = jwt.verify(raw.trim(), config.jwtSecret, { algorithms: ['HS256'] });
     return (
       payload.purpose === 'step_up'
       && payload.sub === user.id
@@ -57,10 +57,11 @@ export async function authenticateRequest(req) {
   const token = requestToken(req);
   if (!token) return { error: 'Missing session' };
   try {
-    const payload = jwt.verify(token, config.jwtSecret);
-    const { rows } = await pool.query(
+    const payload = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
+    const { rows } = await query(
       `SELECT id, custom_id, name, email, role, avatar, program, department, title,
-              is_verified, token_version, totp_enabled, suspended_at, last_active_at
+              is_verified, token_version, totp_enabled, suspended_at, last_active_at,
+              account_status, requested_role, birthdate, rejection_reason
        FROM users WHERE id = $1`, [payload.sub],
     );
     const user = rows[0];
@@ -75,12 +76,13 @@ export async function authenticateRequest(req) {
       const now = Date.now();
       const lastActiveMs = user.last_active_at ? new Date(user.last_active_at).getTime() : null;
       const issuedMs = payload.iat ? payload.iat * 1000 : now;
-      if (lastActiveMs && lastActiveMs >= issuedMs && (now - lastActiveMs) > SUPERADMIN_IDLE_TIMEOUT_MS) {
+      const lastActivity = lastActiveMs ? Math.max(lastActiveMs, issuedMs) : issuedMs;
+      if ((now - lastActivity) > SUPERADMIN_IDLE_TIMEOUT_MS) {
         return { error: 'Superadmin session timed out after inactivity — sign in again' };
       }
       // Refresh activity heartbeat at most once per minute to avoid write churn.
       if (!lastActiveMs || (now - lastActiveMs) > 60_000) {
-        pool.query(`UPDATE users SET last_active_at = CURRENT_TIMESTAMP WHERE id = $1`, [user.id]).catch(() => {});
+        query(`UPDATE users SET last_active_at = CURRENT_TIMESTAMP WHERE id = $1`, [user.id]).catch(() => {});
       }
     }
     return {
@@ -101,6 +103,26 @@ export const requireAuth = async (req, res, next) => {
   req.authExp = result.authExp;
   req.authIat = result.authIat;
   req.authMfa = result.authMfa;
+
+  const status = req.user.account_status || 'approved';
+  if (status !== 'approved') {
+    const url = req.originalUrl || req.url || '';
+    const allowedCommon = /^\/api\/(auth\/|notifications|subjects)/.test(url);
+    const allowedPendingTutor = status === 'pending_approval'
+      && req.user.role === 'tutor'
+      && /^\/api\/accreditation(\/|$|\?)/.test(url);
+    if (!allowedCommon && !allowedPendingTutor) {
+      return res.status(403).json({
+        error: status === 'onboarding'
+          ? 'Complete account setup before using this feature.'
+          : status === 'rejected'
+            ? 'Your account registration was not approved.'
+            : 'Your account is awaiting superadmin approval.',
+        code: 'ACCOUNT_NOT_APPROVED',
+        accountStatus: status,
+      });
+    }
+  }
   next();
 };
 
