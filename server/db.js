@@ -14,14 +14,20 @@ export const pool = missingUrl ? null : new pg.Pool({
   connectionString: databaseUrl,
   // Remote hosts (e.g. Supabase) require SSL; localhost stays unencrypted.
   ...(isLocal ? {} : { ssl: { rejectUnauthorized: false } }),
-  // Serverless-safe: every warm Vercel instance keeps a small pool, so stay
-  // well inside the hosted session-pooler budget.
-  max: Number(process.env.PG_POOL_MAX) || 3,
+  // Long-running Render instances use 10 connections by default; serverless uses 3.
+  max: Number(process.env.PG_POOL_MAX) || (process.env.VERCEL === '1' ? 3 : 10),
   idleTimeoutMillis: 10_000,
   connectionTimeoutMillis: 8_000,
   statement_timeout: 8_000, // server-side cap per statement (ms)
   query_timeout: 8_000, // client-side cap per query (ms)
 });
+
+if (pool) {
+  // Prevent idle socket drops (routine on hosted PgBouncer/Supavisor) from crashing Node.
+  pool.on('error', (err) => {
+    console.error('[db] idle client error:', err?.message || err);
+  });
+}
 
 const missingUrlError = () => Object.assign(
   new Error('DATABASE_URL missing — set it in the environment.'),

@@ -15,8 +15,13 @@ const DEFAULT_JWT_SECRETS = new Set([
   'dev-secret-change-me',
   'change-me-dev',
   'dev-jitsi-room-secret-change-me',
+  'academix-dev-default-records-key-32chars!!',
 ]);
 const DEFAULT_DEVICE_KEYS = new Set(['dev-device-key']);
+const DEFAULT_CENTRIFUGO_SECRETS = new Set([
+  'change-me-to-a-very-long-secret-key-at-least-32-chars',
+  'change-me-proxy-secret-key-at-least-32-chars',
+]);
 
 export function validateProductionSecrets(cfg) {
   if (!cfg.isProd) return;
@@ -29,12 +34,32 @@ export function validateProductionSecrets(cfg) {
   if (!cfg.jitsiRoomSecret || DEFAULT_JWT_SECRETS.has(cfg.jitsiRoomSecret) || cfg.jitsiRoomSecret.length < 16) {
     throw new Error('FATAL: Production JITSI_ROOM_SECRET must be a non-default secret (16+ chars).');
   }
+  if (!cfg.recordsEncryptionKey || DEFAULT_JWT_SECRETS.has(cfg.recordsEncryptionKey) || cfg.recordsEncryptionKey.length < 32) {
+    throw new Error('FATAL: Production RECORDS_ENCRYPTION_KEY must be set to a dedicated secret (32+ chars, distinct from JWT_SECRET).');
+  }
+  if (cfg.recordsEncryptionKey === cfg.jwtSecret) {
+    throw new Error('FATAL: Production RECORDS_ENCRYPTION_KEY must be distinct from JWT_SECRET so token rotation cannot break stored records.');
+  }
+  if (!cfg.totpEncryptionKey || DEFAULT_JWT_SECRETS.has(cfg.totpEncryptionKey) || cfg.totpEncryptionKey.length < 32) {
+    throw new Error('FATAL: Production TOTP_ENCRYPTION_KEY must be set to a dedicated secret (32+ chars, distinct from JWT_SECRET).');
+  }
+  if (cfg.totpEncryptionKey === cfg.jwtSecret) {
+    throw new Error('FATAL: Production TOTP_ENCRYPTION_KEY must be distinct from JWT_SECRET.');
+  }
+  if (cfg.centrifugoSecret && (DEFAULT_CENTRIFUGO_SECRETS.has(cfg.centrifugoSecret) || cfg.centrifugoSecret.length < 32)) {
+    throw new Error('FATAL: Production CENTRIFUGO_SECRET must be a non-default secret (32+ chars).');
+  }
+  if (cfg.centrifugoProxySecret && (DEFAULT_CENTRIFUGO_SECRETS.has(cfg.centrifugoProxySecret) || cfg.centrifugoProxySecret.length < 32)) {
+    throw new Error('FATAL: Production CENTRIFUGO_PROXY_SECRET must be a non-default secret (32+ chars).');
+  }
 }
 
 export const config = {
   port: Number(process.env.PORT) || 4000,
   databaseUrl: process.env.DATABASE_URL,
   jwtSecret: process.env.JWT_SECRET || (isProd ? '' : 'dev-secret-change-me'),
+  recordsEncryptionKey: process.env.RECORDS_ENCRYPTION_KEY || process.env.ENCRYPTION_KEY || (isProd ? '' : 'academix-dev-default-records-key-32chars!!'),
+  totpEncryptionKey: process.env.TOTP_ENCRYPTION_KEY || (isProd ? '' : (process.env.JWT_SECRET || 'dev-secret-change-me-totp-key-32chars!!')),
   deviceApiKey: process.env.DEVICE_API_KEY || (isProd ? '' : 'dev-device-key'),
   frontendOrigins: allowedOrigins,
   demoMode: process.env.DEMO_MODE === '1' || (process.env.DEMO_MODE !== '0' && !isProd),
