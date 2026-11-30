@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import './e2e-db.js';
 import { app } from '../app.js';
 import { query } from '../db.js';
 
