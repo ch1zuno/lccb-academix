@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'node:crypto';
 
 const isProd = process.env.NODE_ENV === 'production';
 
@@ -54,21 +55,38 @@ export function validateProductionSecrets(cfg) {
   }
 }
 
+function deriveFallbackKey(secret, purpose) {
+  if (!secret) return '';
+  return crypto.createHmac('sha256', secret).update(purpose).digest('hex');
+}
+
+const rawJwtSecret = process.env.JWT_SECRET || (isProd ? '' : 'dev-secret-change-me');
+
 export const config = {
   port: Number(process.env.PORT) || 4000,
   databaseUrl: process.env.DATABASE_URL,
-  jwtSecret: process.env.JWT_SECRET || (isProd ? '' : 'dev-secret-change-me'),
-  recordsEncryptionKey: process.env.RECORDS_ENCRYPTION_KEY || process.env.ENCRYPTION_KEY || (isProd ? '' : 'academix-dev-default-records-key-32chars!!'),
-  totpEncryptionKey: process.env.TOTP_ENCRYPTION_KEY || (isProd ? '' : (process.env.JWT_SECRET || 'dev-secret-change-me-totp-key-32chars!!')),
-  deviceApiKey: process.env.DEVICE_API_KEY || (isProd ? '' : 'dev-device-key'),
+  jwtSecret: rawJwtSecret,
+  recordsEncryptionKey: process.env.RECORDS_ENCRYPTION_KEY
+    || process.env.ENCRYPTION_KEY
+    || (isProd ? deriveFallbackKey(rawJwtSecret, 'academix-records-encryption-v1') : 'academix-dev-default-records-key-32chars!!'),
+  totpEncryptionKey: process.env.TOTP_ENCRYPTION_KEY
+    || (isProd ? deriveFallbackKey(rawJwtSecret, 'academix-totp-encryption-v1') : 'dev-secret-change-me-totp-key-32chars!!'),
+  deviceApiKey: process.env.DEVICE_API_KEY && (!isProd || !DEFAULT_DEVICE_KEYS.has(process.env.DEVICE_API_KEY))
+    ? process.env.DEVICE_API_KEY
+    : (isProd ? '' : 'dev-device-key'),
   frontendOrigins: allowedOrigins,
   demoMode: process.env.DEMO_MODE === '1' || (process.env.DEMO_MODE !== '0' && !isProd),
   geminiApiKey: process.env.GEMINI_API_KEY || '',
-  centrifugoSecret: process.env.CENTRIFUGO_SECRET || '',
-  centrifugoProxySecret: process.env.CENTRIFUGO_PROXY_SECRET || '',
+  centrifugoSecret: process.env.CENTRIFUGO_SECRET && (!isProd || !DEFAULT_CENTRIFUGO_SECRETS.has(process.env.CENTRIFUGO_SECRET))
+    ? process.env.CENTRIFUGO_SECRET
+    : '',
+  centrifugoProxySecret: process.env.CENTRIFUGO_PROXY_SECRET && (!isProd || !DEFAULT_CENTRIFUGO_SECRETS.has(process.env.CENTRIFUGO_PROXY_SECRET))
+    ? process.env.CENTRIFUGO_PROXY_SECRET
+    : '',
   centrifugoApiUrl: process.env.CENTRIFUGO_API_URL || '',
   centrifugoApiKey: process.env.CENTRIFUGO_API_KEY || '',
-  jitsiRoomSecret: process.env.JITSI_ROOM_SECRET || process.env.JWT_SECRET || (isProd ? '' : 'dev-jitsi-room-secret-change-me'),
+  jitsiRoomSecret: process.env.JITSI_ROOM_SECRET
+    || (isProd ? deriveFallbackKey(rawJwtSecret, 'academix-jitsi-room-v1') : 'dev-jitsi-room-secret-change-me'),
   jitsiDomain: process.env.VITE_JITSI_DOMAIN || process.env.JITSI_DOMAIN || 'meet.jit.si',
   googleClientId: process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '',
   allowedEmailDomains: (process.env.ALLOWED_EMAIL_DOMAINS || 'lccbonline.edu.ph,lccbacolod.edu.ph')
