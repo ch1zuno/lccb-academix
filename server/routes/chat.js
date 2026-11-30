@@ -5,6 +5,7 @@ import { httpError } from '../middleware/errors.js';
 import { audit, requestIp } from '../lib/audit.js';
 
 const router = express.Router();
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * GET /sessions/:id/messages
@@ -12,7 +13,8 @@ const router = express.Router();
  */
 router.get('/sessions/:id/messages', requireAuth, async (req, res, next) => {
   try {
-    const sessionId = req.params.id;
+    const sessionId = String(req.params.id ?? '').trim();
+    if (!UUID_RE.test(sessionId)) throw httpError(404, 'Session not found');
     const { rows: [session] } = await query(
       `SELECT id, tutor_id, learner_id FROM sessions WHERE id = $1`,
       [sessionId],
@@ -58,7 +60,8 @@ router.get('/sessions/:id/messages', requireAuth, async (req, res, next) => {
  */
 router.post('/sessions/:id/messages', requireAuth, async (req, res, next) => {
   try {
-    const sessionId = req.params.id;
+    const sessionId = String(req.params.id ?? '').trim();
+    if (!UUID_RE.test(sessionId)) throw httpError(404, 'Session not found');
     const { content, recipientRole = 'all', meta = {} } = req.body ?? {};
 
     if (!content || !String(content).trim()) {
