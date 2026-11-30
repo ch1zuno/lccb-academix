@@ -11,7 +11,7 @@ import {
   uploadApplicationDocument,
   validateApplicationFile,
 } from '../lib/application-files.js';
-import { isR2Configured, uploadToR2, deleteFromR2, getFromR2 } from '../lib/storage.js';
+import { isR2Configured, uploadToR2, deleteFromR2, readR2Buffer, isR2NotFoundError } from '../lib/storage.js';
 import {
   encryptText,
   decryptText,
@@ -374,6 +374,7 @@ router.post(
       if (!UUID_RE.test(String(req.params.id))) throw httpError(404, 'Referral not found');
       const file = validateApplicationFile(req.file);
 
+      let uploadedR2Key = null;
       const created = await withTransaction(async (client) => {
         const ref = (await client.query(
           `SELECT id, faculty_id, learner_id, referral_code FROM referrals WHERE id = $1 FOR UPDATE`,
@@ -401,8 +402,9 @@ router.post(
         let dataBuffer = null;
         if (isR2Configured()) {
           const ext = file.fileName.split('.').pop() || 'bin';
-          r2Key = `referrals/${ref.id}/${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
+          r2Key = `referrals/${ref.id}/${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
           await uploadToR2({ key: r2Key, buffer: encryptedPayload, mimeType: 'application/octet-stream' });
+          uploadedR2Key = r2Key;
         } else {
           dataBuffer = encryptedPayload;
         }
@@ -426,6 +428,9 @@ router.post(
         }, client);
 
         return rows[0];
+      }).catch(async (err) => {
+        if (uploadedR2Key) await deleteFromR2(uploadedR2Key).catch(() => {});
+        throw err;
       });
 
       res.status(201).json({ document: created });
@@ -459,12 +464,12 @@ router.get('/referrals/documents/:docId', requireAuth, async (req, res, next) =>
     let cipherBuffer;
     if (doc.r2_key && isR2Configured()) {
       try {
-        const { stream } = await getFromR2(doc.r2_key);
-        const chunks = [];
-        for await (const chunk of stream) chunks.push(chunk);
-        cipherBuffer = Buffer.concat(chunks);
+        cipherBuffer = await readR2Buffer(doc.r2_key);
       } catch (err) {
-        if (!doc.data) throw err;
+        if (!doc.data) {
+          if (isR2NotFoundError(err) || err.status === 404) throw httpError(404, 'File content not available');
+          throw err;
+        }
         cipherBuffer = doc.data;
       }
     } else {
