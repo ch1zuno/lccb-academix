@@ -865,7 +865,7 @@ export default function App() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex h-[100vh] h-[100dvh] flex-col bg-stone lg:hidden"
+            className="fixed inset-0 z-50 flex h-[100vh] h-[100dvh] max-w-full flex-col overflow-x-hidden bg-stone lg:hidden"
           >
             {/* Pinned header */}
             <div className="flex h-16 shrink-0 items-center justify-between border-b-2 border-ink bg-surface-sidebar px-4">
@@ -893,39 +893,54 @@ export default function App() {
 
             {/* Pinned bottom footer with safe-area padding and 44px tap targets */}
             <div className="shrink-0 border-t-2 border-ink bg-surface-sidebar px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-2px_0_var(--color-ink)]">
-              <div className="flex items-center justify-between gap-2">
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => { setMobileOpen(false); setAccountTab('profile'); setAccountOpen(true); }}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setMobileOpen(false); setAccountTab('profile'); setAccountOpen(true); } }}
-                  className="flex min-w-0 cursor-pointer items-center gap-2.5 transition-opacity hover:opacity-85"
-                  title="Edit profile"
-                  aria-label="Edit profile"
-                >
+              {/* User profile row */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => { setMobileOpen(false); setAccountTab('profile'); setAccountOpen(true); }}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setMobileOpen(false); setAccountTab('profile'); setAccountOpen(true); } }}
+                className="flex w-full min-w-0 cursor-pointer items-center justify-between gap-3 rounded border border-ink/20 bg-paper/70 p-2.5 transition-colors hover:bg-paper"
+                title="Edit profile"
+                aria-label="Edit profile"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
                   <Avatar name={user?.name || ''} avatarUrl={user?.avatar_url} size="md" />
                   <div className="min-w-0">
                     <p className="truncate text-[13px] font-bold leading-tight">{currentProfile.name}</p>
                     <p className="truncate text-[12px] leading-tight text-muted-foreground">{currentProfile.subtitle}</p>
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    onClick={() => { setMobileOpen(false); setAccountTab('security'); setAccountOpen(true); }}
-                    className="flex h-11 min-h-[44px] items-center gap-1.5 border-2 border-ink bg-paper px-3 text-[13px] font-bold text-ink shadow-[2px_2px_0_var(--color-ink)] hover:bg-gold active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
-                    aria-label="Account security"
-                  >
-                    <KeyRound className="h-4 w-4" strokeWidth={2} /> Security
-                  </button>
-                  <button
-                    onClick={signOut}
-                    className="flex h-11 min-h-[44px] items-center gap-1.5 border-2 border-ink bg-gold px-3 text-[13px] font-bold text-ink shadow-[2px_2px_0_var(--color-ink)] hover:bg-[#e3bb19] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
-                    aria-label="Sign out"
-                  >
-                    <LogOut className="h-4 w-4" strokeWidth={2} /> Sign out
-                  </button>
-                </div>
+                <span className="shrink-0 text-[11px] font-bold text-muted-foreground underline decoration-gold">Edit →</span>
               </div>
+
+              {/* Action buttons row - balanced 2-column grid that fits 100% of mobile width */}
+              <div className="mt-2.5 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => { setMobileOpen(false); setAccountTab('security'); setAccountOpen(true); }}
+                  className="flex h-11 min-h-[44px] items-center justify-center gap-1.5 border-2 border-ink bg-paper px-2 text-[13px] font-bold text-ink shadow-[2px_2px_0_var(--color-ink)] hover:bg-gold active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+                  aria-label="Account security"
+                >
+                  <KeyRound className="h-4 w-4 shrink-0" strokeWidth={2} /> Security
+                </button>
+                <button
+                  type="button"
+                  onClick={signOut}
+                  className="flex h-11 min-h-[44px] items-center justify-center gap-1.5 border-2 border-ink bg-gold px-2 text-[13px] font-bold text-ink shadow-[2px_2px_0_var(--color-ink)] hover:bg-[#e3bb19] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+                  aria-label="Sign out"
+                >
+                  <LogOut className="h-4 w-4 shrink-0" strokeWidth={2} /> Sign out
+                </button>
+              </div>
+
+              {/* Public profile link */}
+              <button
+                type="button"
+                onClick={() => { setMobileOpen(false); navigate(`/profile/${user?.custom_id || user?.id}`); }}
+                className="mt-2 block w-full text-center text-[12px] font-bold text-ink underline decoration-gold decoration-2 underline-offset-4 hover:decoration-ink"
+              >
+                View my public profile →
+              </button>
             </div>
           </motion.div>
         )}
