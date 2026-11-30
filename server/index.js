@@ -5,17 +5,17 @@ import http from 'node:http';
 import { ensurePostgres } from './pg-embed.js';
 import { config } from './config.js';
 import { pool } from './db.js';
-import { app, warnPendingMigrations } from './app.js';
+import { app, runPendingMigrations } from './app.js';
 import { setupWebSocketServer } from './lib/ws-realtime.js';
 import { startLifecycleScheduler, stopLifecycleScheduler } from './lib/sessionLifecycle.js';
 
 ensurePostgres()
-  .then(() => {
+  .then(async () => {
+    await runPendingMigrations().catch((e) => console.error('[db] startup migrate failed:', e.message));
     const server = http.createServer(app);
     const wss = setupWebSocketServer(server);
     server.listen(config.port, () => {
       console.log('API and Realtime WebSocket ready on port', config.port);
-      warnPendingMigrations().catch(() => {});
       startLifecycleScheduler();
     });
 
