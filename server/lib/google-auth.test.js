@@ -148,3 +148,60 @@ test('verifyGoogleIdentity rejects missing credentials with 400', async () => {
   );
 });
 
+test('verifyGoogleIdentity validates Supabase OAuth access tokens via /auth/v1/user', async () => {
+  const mockFetch = async (url, init) => {
+    assert.equal(url, 'https://proj.supabase.co/auth/v1/user');
+    assert.equal(init.headers.Authorization, 'Bearer sb-jwt-123');
+    assert.equal(init.headers.apikey, 'anon-key-xyz');
+    return {
+      ok: true,
+      async json() {
+        return {
+          email: 'Student.One@lccbonline.edu.ph',
+          email_confirmed_at: '2026-11-30T10:00:00Z',
+          user_metadata: {
+            full_name: 'Student One',
+            avatar_url: 'https://lh3.googleusercontent.com/s1.jpg',
+          },
+        };
+      },
+    };
+  };
+
+  const identity = await verifyGoogleIdentity(
+    { supabaseAccessToken: 'sb-jwt-123' },
+    { fetchImpl: mockFetch, supabaseUrl: 'https://proj.supabase.co', supabaseAnonKey: 'anon-key-xyz', isProd: true, demoMode: false, googleClientId: '' },
+  );
+  assert.deepEqual(identity, {
+    email: 'student.one@lccbonline.edu.ph',
+    name: 'Student One',
+    picture: 'https://lh3.googleusercontent.com/s1.jpg',
+    mode: 'supabase_token',
+  });
+});
+
+test('verifyGoogleIdentity rejects unverified or invalid Supabase access tokens with 401', async () => {
+  const unverifiedFetch = async () => ({
+    ok: true,
+    async json() {
+      return { email: 'student@lccbonline.edu.ph', email_confirmed_at: null, user_metadata: {} };
+    },
+  });
+  await assert.rejects(
+    verifyGoogleIdentity(
+      { supabaseAccessToken: 'sb-unverified' },
+      { fetchImpl: unverifiedFetch, supabaseUrl: 'https://proj.supabase.co', supabaseAnonKey: 'anon-key-xyz' },
+    ),
+    (err) => err.status === 401 && /not verified/i.test(err.message),
+  );
+
+  const badTokenFetch = async () => ({ ok: false });
+  await assert.rejects(
+    verifyGoogleIdentity(
+      { supabaseAccessToken: 'sb-bad' },
+      { fetchImpl: badTokenFetch, supabaseUrl: 'https://proj.supabase.co', supabaseAnonKey: 'anon-key-xyz' },
+    ),
+    (err) => err.status === 401,
+  );
+});
+
