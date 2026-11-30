@@ -96,7 +96,8 @@ export function verifyTotpCode(secretBase32, code, { timestampMs = Date.now(), w
   return false;
 }
 
-function deriveEncryptionKey(secretKey = process.env.TOTP_ENCRYPTION_KEY || config.jwtSecret) {
+function deriveEncryptionKey(secretKey = process.env.TOTP_ENCRYPTION_KEY || config.totpEncryptionKey) {
+  if (!secretKey) throw new Error('TOTP_ENCRYPTION_KEY is required');
   return crypto.createHash('sha256').update(`academix-totp-v1:${secretKey}`).digest();
 }
 
@@ -114,18 +115,24 @@ export function decryptTotpSecret(payload, secretKey) {
   const parts = payload.split('.');
   if (parts.length !== 3) return null;
   if (!parts.every((p) => /^[A-Za-z0-9+/]+={0,2}$/.test(p))) return null;
-  try {
-    const key = deriveEncryptionKey(secretKey);
-    const iv = Buffer.from(parts[0], 'base64');
-    const tag = Buffer.from(parts[1], 'base64');
-    const encrypted = Buffer.from(parts[2], 'base64');
-    if (iv.length !== 12 || tag.length !== 16) return null;
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-    decipher.setAuthTag(tag);
-    return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
-  } catch {
-    return null;
+  const iv = Buffer.from(parts[0], 'base64');
+  const tag = Buffer.from(parts[1], 'base64');
+  const encrypted = Buffer.from(parts[2], 'base64');
+  if (iv.length !== 12 || tag.length !== 16) return null;
+
+  const candidates = [secretKey || process.env.TOTP_ENCRYPTION_KEY || config.totpEncryptionKey];
+  if (!secretKey && process.env.TOTP_ENCRYPTION_KEY_PREV) {
+    candidates.push(process.env.TOTP_ENCRYPTION_KEY_PREV);
   }
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      const decipher = crypto.createDecipheriv('aes-256-gcm', deriveEncryptionKey(candidate), iv);
+      decipher.setAuthTag(tag);
+      return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
+    } catch { /* try next key */ }
+  }
+  return null;
 }
 
 export function hashRecoveryCode(code) {
