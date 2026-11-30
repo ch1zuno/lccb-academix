@@ -134,14 +134,21 @@ app.get('/api/health', async (_req, res) => {
     await query('SELECT 1');
     // Surface the applied migration so a stale hosted schema is visible from
     // the one endpoint the demo runbook asks a presenter to check.
-    const migration = await query(
-      'SELECT filename FROM schema_migrations ORDER BY filename DESC LIMIT 1',
-    ).then((r) => r.rows[0]?.filename ?? null).catch(() => null);
+    const { rows: migRows } = await query(
+      'SELECT filename FROM schema_migrations ORDER BY filename DESC',
+    ).catch(() => ({ rows: [] }));
+    const appliedSet = new Set(migRows.map((r) => r.filename));
+    const diskFiles = fs.existsSync(migrationsDir)
+      ? fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort()
+      : [];
+    const pendingMigrations = diskFiles.filter((f) => !appliedSet.has(f)).length;
+    const migration = migRows[0]?.filename ?? null;
     res.json({
       ok: true,
       database: 'up',
       demoMode: config.demoMode,
       migration,
+      pendingMigrations,
       latencyMs: Date.now() - started,
     });
   } catch (e) {
