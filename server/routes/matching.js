@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import { query, withTransaction } from '../db.js';
 import { config } from '../config.js';
@@ -460,6 +461,7 @@ router.get('/session-requests', requireAuth, async (req, res, next) => {
 /** POST /session-requests/:id/accept — creates a real session from a pending request. */
 router.post('/session-requests/:id/accept', requireAuth, requireVerifiedTutor({ allowFaculty: true }), async (req, res, next) => {
   try {
+    if (!UUID_RE.test(String(req.params.id))) throw httpError(404, 'Request not found');
     await ensureFreshLifecycle({ force: true });
     const created = await withTransaction(async (client) => {
       const { rows: reqRows } = await client.query(
@@ -509,7 +511,7 @@ router.post('/session-requests/:id/accept', requireAuth, requireVerifiedTutor({ 
         durationHours,
       });
 
-      const sessionCode = `SES-${String(Date.now()).slice(-6)}`;
+      const sessionCode = `SES-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
       const { rows } = await client.query(
         `INSERT INTO sessions
            (session_code, tutor_id, learner_id, subject_id, topic, date, time, duration, duration_hours,
@@ -576,6 +578,7 @@ router.post('/session-requests/:id/accept', requireAuth, requireVerifiedTutor({ 
  */
 router.post('/session-requests/:id/propose', requireAuth, requireVerifiedTutor({ allowFaculty: true }), async (req, res, next) => {
   try {
+    if (!UUID_RE.test(String(req.params.id))) throw httpError(404, 'Request not found');
     const updated = await withTransaction(async (client) => {
       const { rows: reqRows } = await client.query(
         `SELECT sr.*, s.name AS subject_name
@@ -674,6 +677,7 @@ router.post('/session-requests/:id/propose', requireAuth, requireVerifiedTutor({
  */
 router.post('/session-requests/:id/accept-proposal', requireAuth, requireRole('learner'), async (req, res, next) => {
   try {
+    if (!UUID_RE.test(String(req.params.id))) throw httpError(404, 'Request not found');
     const created = await withTransaction(async (client) => {
       const { rows: reqRows } = await client.query(
         `SELECT sr.*, s.name AS subject_name
@@ -713,7 +717,7 @@ router.post('/session-requests/:id/accept-proposal', requireAuth, requireRole('l
       });
 
       const cutoff = computeSessionCutoff({ date, isNow: false, durationHours });
-      const sessionCode = `SES-${String(Date.now()).slice(-6)}`;
+      const sessionCode = `SES-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
       const { rows } = await client.query(
         `INSERT INTO sessions
            (session_code, tutor_id, learner_id, subject_id, topic, date, time, duration, duration_hours, status, mode, venue_id, location, language, is_now, cutoff_at)
@@ -782,6 +786,7 @@ router.post('/session-requests/:id/accept-proposal', requireAuth, requireRole('l
 /** POST /session-requests/:id/decline */
 router.post('/session-requests/:id/decline', requireAuth, requireVerifiedTutor({ allowFaculty: true }), async (req, res, next) => {
   try {
+    if (!UUID_RE.test(String(req.params.id))) throw httpError(404, 'Request not found');
     const { rows } = await query(
       `UPDATE session_requests SET status = 'declined'
         WHERE id = $1 AND tutor_id = $2 AND status IN ('pending', 'counter_proposed')
@@ -812,6 +817,7 @@ router.post('/session-requests/:id/decline', requireAuth, requireVerifiedTutor({
 /** POST /session-requests/:id/cancel — learner withdraws their own pending or proposed request. */
 router.post('/session-requests/:id/cancel', requireAuth, requireRole('learner'), async (req, res, next) => {
   try {
+    if (!UUID_RE.test(String(req.params.id))) throw httpError(404, 'Request not found');
     const { rows } = await query(
       `UPDATE session_requests SET status = 'cancelled'
         WHERE id = $1 AND learner_id = $2 AND status IN ('pending', 'counter_proposed')
