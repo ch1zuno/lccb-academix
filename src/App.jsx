@@ -574,12 +574,6 @@ export default function App() {
       <div className="mx-2.5 my-3.5 h-0.5 bg-ink/15" />
       <p className="group-label mb-1.5 px-2.5 uppercase tracking-[0.04em]">Account</p>
       <button
-        onClick={() => { setAccountTab('profile'); setAccountOpen(true); onNavigate?.(); }}
-        className="nav-item w-full"
-      >
-        <span className="flex items-center gap-2.5"><User /> Profile</span>
-      </button>
-      <button
         onClick={() => { setShowNotifications(v => !v); refreshNotifications(); onNavigate?.(); }}
         className="nav-item w-full justify-between"
       >
@@ -686,28 +680,31 @@ export default function App() {
         </nav>
       )}
 
-      <div className="flex">
-        {/* Desktop sidebar */}
-        <aside className="sticky top-0 hidden h-[100vh] h-[100dvh] w-[264px] shrink-0 flex-col overflow-hidden border-r-2 border-ink bg-surface-sidebar px-3 py-4 lg:flex">
-          <div className="shrink-0 px-2 pb-4"><Wordmark /></div>
-
-          <div className="shrink-0 px-2 pb-4">
-            <p className="group-label uppercase tracking-[0.04em]">Role</p>
-            <p className="mt-1 text-[14px] font-bold leading-tight">
-              {isPendingTutor ? 'Tutor Applicant' : ROLE_LABELS[role]}
-            </p>
+      <div className="min-w-0">
+        {/* Desktop sidebar — viewport-locked with independent tab scroll and pinned footer */}
+        <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-[264px] lg:flex-col overflow-hidden border-r-2 border-ink bg-surface-sidebar">
+          <div className="shrink-0 border-b border-ink/15 px-5 pb-3.5 pt-4">
+            <Wordmark />
+            <div className="mt-3.5">
+              <p className="group-label uppercase tracking-[0.04em]">Role</p>
+              <p className="mt-0.5 text-[14px] font-bold leading-tight">
+                {isPendingTutor ? 'Tutor Applicant' : ROLE_LABELS[role]}
+              </p>
+            </div>
           </div>
 
-          <div className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5"><NavList /></div>
+          <div className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
+            <NavList />
+          </div>
 
-          <div className="mt-3 shrink-0 border-t-2 border-ink px-2 pt-3">
+          <div className="shrink-0 border-t-2 border-ink bg-surface-sidebar px-3.5 py-3 shadow-[0_-2px_0_rgba(15,41,66,0.08)]">
             <div className="flex items-center justify-between gap-2">
               <div
                 role="button"
                 tabIndex={0}
                 onClick={() => { setAccountTab('profile'); setAccountOpen(true); }}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setAccountTab('profile'); setAccountOpen(true); } }}
-                className="flex min-w-0 cursor-pointer items-center gap-2.5 transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                 title="Edit profile"
                 aria-label="Edit profile"
               >
@@ -719,14 +716,16 @@ export default function App() {
               </div>
               <div className="flex shrink-0 items-center gap-0.5">
                 <button
+                  type="button"
                   onClick={() => { setAccountTab('security'); setAccountOpen(true); }}
                   className="grid h-9 w-9 place-items-center border-2 border-transparent text-muted-foreground transition-colors hover:border-ink hover:bg-gold hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
-                  title="Account settings"
-                  aria-label="Account settings"
+                  title="Security settings"
+                  aria-label="Security settings"
                 >
                   <KeyRound className="h-[17px] w-[17px]" strokeWidth={2} />
                 </button>
                 <button
+                  type="button"
                   onClick={signOut}
                   className="grid h-9 w-9 place-items-center border-2 border-transparent text-muted-foreground transition-colors hover:border-ink hover:bg-gold hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                   title="Sign out"
@@ -750,7 +749,7 @@ export default function App() {
         <main
           id="main-content"
           tabIndex={-1}
-          className="min-w-0 flex-1 focus:outline-none"
+          className="min-w-0 flex-1 focus:outline-none lg:pl-[264px]"
         >
           <div className="mx-auto w-full min-w-0 max-w-[1360px] px-[max(var(--page-pad),env(safe-area-inset-left))] pb-[calc(3rem+env(safe-area-inset-bottom))] pt-4 sm:px-8 sm:pt-6 lg:px-10 lg:pt-8">
             {isPendingTutor && (
@@ -854,95 +853,108 @@ export default function App() {
         </main>
       </div>
 
-      {/* Mobile sheet */}
+      {/* Mobile slide-over sidebar — mirrors desktop anatomy with independent tab scroll and pinned footer */}
       <AnimatePresence>
         {mobileOpen && (
-          <motion.div
-            id="mobile-workspace-menu"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Workspace menu"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex h-[100vh] h-[100dvh] max-w-full flex-col overflow-x-hidden bg-stone lg:hidden"
-          >
-            {/* Pinned header */}
-            <div className="flex h-16 shrink-0 items-center justify-between border-b-2 border-ink bg-surface-sidebar px-4">
-              <Wordmark compact />
-              <button
-                ref={mobileCloseRef}
-                className="grid h-11 w-11 min-h-[44px] min-w-[44px] place-items-center border-2 border-ink bg-paper shadow-[2px_2px_0_var(--color-ink)]"
-                onClick={() => setMobileOpen(false)}
-                aria-label="Close menu"
-              >
-                <X className="h-5 w-5" strokeWidth={2.2} />
-              </button>
-            </div>
-
-            {/* Scrollable nav list */}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-5">
-              <div className="mb-5">
-                <p className="group-label uppercase tracking-[0.04em]">Workspace</p>
-                <p className="mt-1.5 text-[14px] font-bold">
-                  {isPendingTutor ? 'Tutor Applicant' : ROLE_LABELS[role]}
-                </p>
-              </div>
-              <NavList onNavigate={() => setMobileOpen(false)} />
-            </div>
-
-            {/* Pinned bottom footer with safe-area padding and 44px tap targets */}
-            <div className="shrink-0 border-t-2 border-ink bg-surface-sidebar px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-2px_0_var(--color-ink)]">
-              {/* User profile row */}
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => { setMobileOpen(false); setAccountTab('profile'); setAccountOpen(true); }}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setMobileOpen(false); setAccountTab('profile'); setAccountOpen(true); } }}
-                className="flex w-full min-w-0 cursor-pointer items-center justify-between gap-3 rounded border border-ink/20 bg-paper/70 p-2.5 transition-colors hover:bg-paper"
-                title="Edit profile"
-                aria-label="Edit profile"
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <Avatar name={user?.name || ''} avatarUrl={user?.avatar_url} size="md" />
-                  <div className="min-w-0">
-                    <p className="truncate text-[13px] font-bold leading-tight">{currentProfile.name}</p>
-                    <p className="truncate text-[12px] leading-tight text-muted-foreground">{currentProfile.subtitle}</p>
-                  </div>
+          <>
+            <motion.button
+              type="button"
+              aria-label="Close workspace menu"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={() => setMobileOpen(false)}
+              className="fixed inset-0 z-50 cursor-default bg-ink/45 lg:hidden"
+            />
+            <motion.div
+              id="mobile-workspace-menu"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Workspace menu"
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
+              className="fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(320px,88vw)] max-w-full flex-col overflow-hidden border-r-2 border-ink bg-surface-sidebar shadow-[6px_0_0_var(--color-ink)] lg:hidden"
+            >
+              {/* Pinned header + role */}
+              <div className="shrink-0 border-b-2 border-ink bg-surface-sidebar px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+                <div className="flex items-center justify-between gap-2">
+                  <Wordmark compact />
+                  <button
+                    ref={mobileCloseRef}
+                    type="button"
+                    className="grid h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 place-items-center border-2 border-ink bg-paper shadow-[2px_2px_0_var(--color-ink)]"
+                    onClick={() => setMobileOpen(false)}
+                    aria-label="Close menu"
+                  >
+                    <X className="h-5 w-5" strokeWidth={2.2} />
+                  </button>
                 </div>
-                <span className="shrink-0 text-[11px] font-bold text-muted-foreground underline decoration-gold">Edit →</span>
+                <div className="mt-2.5 flex items-baseline justify-between gap-2 border-t border-ink/15 pt-2">
+                  <span className="group-label text-[11px] uppercase tracking-[0.06em]">Role</span>
+                  <span className="truncate text-[13px] font-bold text-ink">
+                    {isPendingTutor ? 'Tutor Applicant' : ROLE_LABELS[role]}
+                  </span>
+                </div>
               </div>
 
-              {/* Action buttons row - balanced 2-column grid that fits 100% of mobile width */}
-              <div className="mt-2.5 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => { setMobileOpen(false); setAccountTab('security'); setAccountOpen(true); }}
-                  className="flex h-11 min-h-[44px] items-center justify-center gap-1.5 border-2 border-ink bg-paper px-2 text-[13px] font-bold text-ink shadow-[2px_2px_0_var(--color-ink)] hover:bg-gold active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
-                  aria-label="Account security"
-                >
-                  <KeyRound className="h-4 w-4 shrink-0" strokeWidth={2} /> Security
-                </button>
-                <button
-                  type="button"
-                  onClick={signOut}
-                  className="flex h-11 min-h-[44px] items-center justify-center gap-1.5 border-2 border-ink bg-gold px-2 text-[13px] font-bold text-ink shadow-[2px_2px_0_var(--color-ink)] hover:bg-[#e3bb19] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
-                  aria-label="Sign out"
-                >
-                  <LogOut className="h-4 w-4 shrink-0" strokeWidth={2} /> Sign out
-                </button>
+              {/* Independently scrollable nav tabs */}
+              <div className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
+                <NavList onNavigate={() => setMobileOpen(false)} />
               </div>
 
-              {/* Public profile link */}
-              <button
-                type="button"
-                onClick={() => { setMobileOpen(false); navigate(`/profile/${user?.custom_id || user?.id}`); }}
-                className="mt-2 block w-full text-center text-[12px] font-bold text-ink underline decoration-gold decoration-2 underline-offset-4 hover:decoration-ink"
-              >
-                View my public profile →
-              </button>
-            </div>
-          </motion.div>
+              {/* Pinned bottom footer: Profile, Security, Sign out */}
+              <div className="shrink-0 border-t-2 border-ink bg-surface-sidebar px-3.5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-2px_0_var(--color-ink)]">
+                <button
+                  type="button"
+                  onClick={() => { setMobileOpen(false); setAccountTab('profile'); setAccountOpen(true); }}
+                  className="flex min-h-[48px] w-full min-w-0 items-center justify-between gap-2.5 border-2 border-ink/25 bg-paper px-2.5 py-2 text-left transition-colors hover:border-ink hover:bg-surface-highlight"
+                  title="Edit profile"
+                  aria-label="Edit profile"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Avatar name={user?.name || ''} avatarUrl={user?.avatar_url} size="md" />
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-bold leading-tight text-ink">{currentProfile.name}</p>
+                      <p className="truncate text-[12px] leading-tight text-muted-foreground">{currentProfile.subtitle}</p>
+                    </div>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-ink underline decoration-gold decoration-2 underline-offset-2">
+                    <User className="h-3.5 w-3.5" strokeWidth={2} /> Profile
+                  </span>
+                </button>
+
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { setMobileOpen(false); setAccountTab('security'); setAccountOpen(true); }}
+                    className="flex h-11 min-h-[44px] items-center justify-center gap-1.5 border-2 border-ink bg-paper px-2 text-[13px] font-bold text-ink shadow-[2px_2px_0_var(--color-ink)] hover:bg-gold active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+                    aria-label="Account security"
+                  >
+                    <KeyRound className="h-4 w-4 shrink-0" strokeWidth={2} /> Security
+                  </button>
+                  <button
+                    type="button"
+                    onClick={signOut}
+                    className="flex h-11 min-h-[44px] items-center justify-center gap-1.5 border-2 border-ink bg-gold px-2 text-[13px] font-bold text-ink shadow-[2px_2px_0_var(--color-ink)] hover:bg-[#e3bb19] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+                    aria-label="Sign out"
+                  >
+                    <LogOut className="h-4 w-4 shrink-0" strokeWidth={2} /> Sign out
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => { setMobileOpen(false); navigate(`/profile/${user?.custom_id || user?.id}`); }}
+                  className="mt-2 block w-full py-1 text-center text-[12px] font-bold text-ink underline decoration-gold decoration-2 underline-offset-4 hover:decoration-ink"
+                >
+                  View my public profile →
+                </button>
+              </div>
+            </motion.div>
+          </>
         )}
       </AnimatePresence>
 
