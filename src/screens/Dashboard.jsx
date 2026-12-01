@@ -7,6 +7,7 @@ import { cn } from '../lib/utils';
 import { localYmd } from '../lib/dates';
 import GoogleClassroomSessions from '../components/classroom/GoogleClassroomSessions';
 import Pagination from '../components/ui/Pagination';
+import SubTabs from '../components/ui/SubTabs';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import StepUpDialog from '../components/ui/StepUpDialog';
 import ErrorBanner from '../components/ui/ErrorBanner';
@@ -157,6 +158,13 @@ export default function Dashboard({ role, user, showToast }) {
   const [confirmAction, setConfirmAction] = useState(null);
   const [stepUpPrompt, setStepUpPrompt] = useState(null);
   const [sessionsRefreshKey, setSessionsRefreshKey] = useState(0);
+  const [subTab, setSubTab] = useState('primary');
+  const [facultyBoardFilter, setFacultyBoardFilter] = useState('all');
+
+  useEffect(() => {
+    setSubTab('primary');
+    setFacultyBoardFilter('all');
+  }, [role]);
 
   const runWithStepUp = async (actionFn) => {
     try {
@@ -664,6 +672,22 @@ export default function Dashboard({ role, user, showToast }) {
           )}
         />
 
+        <SubTabs
+          ariaLabel="Institution overview sections"
+          value={subTab}
+          onChange={setSubTab}
+          tabs={[
+            { id: 'primary', label: 'Analytics' },
+            { id: 'pipeline', label: 'Tutors & pipeline' },
+            {
+              id: 'referrals',
+              label: 'Referrals',
+              badge: rejectedRows.length > 0 ? rejectedRows.length : (liveReferrals?.length ?? undefined),
+              highlight: rejectedRows.length > 0,
+            },
+          ]}
+        />
+
         {analyticsError && (
           <ErrorBanner
             message={analyticsError}
@@ -671,199 +695,209 @@ export default function Dashboard({ role, user, showToast }) {
           />
         )}
 
-        <Metrics items={kpis} />
+        {subTab === 'primary' && (
+          <>
+            <Metrics items={kpis} />
 
-        <div className="grid gap-4 lg:grid-cols-2">
-          {/* Weekly sessions — the one chart on this screen */}
-          <div className="panel p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">Sessions per week</h2>
-                <p className="meta mt-0.5">Completed sessions, last six weeks</p>
-              </div>
-              <span className="flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground">
-                <span className="h-2.5 w-2.5 border-2 border-ink bg-gold" /> This week
-              </span>
-            </div>
-
-            <div className="mt-6 flex gap-3">
-              <div className="num flex h-[150px] w-6 flex-col justify-between text-right text-[13px] leading-none text-muted-foreground">
-                <span>{chartMax}</span>
-                <span>{chartMid}</span>
-                <span>0</span>
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="relative h-[150px]">
-                  <div className="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">
-                    {[0, 1, 2].map(i => <span key={i} className="h-0.5 w-full bg-ink/10" />)}
+            <div className="grid gap-4 lg:grid-cols-2">
+              {/* Weekly sessions — the one chart on this screen */}
+              <div className="panel p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">Sessions per week</h2>
+                    <p className="meta mt-0.5">Completed sessions, last six weeks</p>
                   </div>
-                  <div className="relative z-10 flex h-full items-end gap-2" role="img" aria-label={weeklyTrend.map(t => `${t.label}: ${t.sessions} sessions`).join(', ')}>
-                    {weeklyTrend.map((point, index) => (
-                      <div key={`${point.label}-${index}`} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
-                        <span className="num text-[13px] leading-none text-ink">{point.sessions}</span>
-                        <motion.div
-                          initial={{ height: 0 }}
-                          animate={{ height: `${Math.max(2, (point.sessions / chartMax) * 118)}px` }}
-                          transition={{ duration: 0.45, delay: index * 0.05, ease: 'easeOut' }}
-                          className={cn('w-full max-w-[38px] border-2 border-ink', index === weeklyTrend.length - 1 ? 'bg-gold' : 'bg-surface-quiet')}
-                        />
+                  <span className="flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground">
+                    <span className="h-2.5 w-2.5 border-2 border-ink bg-gold" /> This week
+                  </span>
+                </div>
+
+                <div className="mt-6 flex gap-3">
+                  <div className="num flex h-[150px] w-6 flex-col justify-between text-right text-[13px] leading-none text-muted-foreground">
+                    <span>{chartMax}</span>
+                    <span>{chartMid}</span>
+                    <span>0</span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="relative h-[150px]">
+                      <div className="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">
+                        {[0, 1, 2].map(i => <span key={i} className="h-0.5 w-full bg-ink/10" />)}
                       </div>
-                    ))}
+                      <div className="relative z-10 flex h-full items-end gap-2" role="img" aria-label={weeklyTrend.map(t => `${t.label}: ${t.sessions} sessions`).join(', ')}>
+                        {weeklyTrend.map((point, index) => (
+                          <div key={`${point.label}-${index}`} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
+                            <span className="num text-[13px] leading-none text-ink">{point.sessions}</span>
+                            <motion.div
+                              initial={{ height: 0 }}
+                              animate={{ height: `${Math.max(2, (point.sessions / chartMax) * 118)}px` }}
+                              transition={{ duration: 0.45, delay: index * 0.05, ease: 'easeOut' }}
+                              className={cn('w-full max-w-[38px] border-2 border-ink', index === weeklyTrend.length - 1 ? 'bg-gold' : 'bg-surface-quiet')}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="mt-2 flex gap-2">
+                      {weeklyTrend.map((point, index) => (
+                        <span key={`${point.label}-label-${index}`} className={cn('flex-1 text-center text-[13px]', index === weeklyTrend.length - 1 ? 'text-ink' : 'text-muted-foreground')}>
+                          {point.label}
+                        </span>
+                      ))}
+                    </div>
                   </div>
                 </div>
-                <div className="mt-2 flex gap-2">
-                  {weeklyTrend.map((point, index) => (
-                    <span key={`${point.label}-label-${index}`} className={cn('flex-1 text-center text-[13px]', index === weeklyTrend.length - 1 ? 'text-ink' : 'text-muted-foreground')}>
-                      {point.label}
-                    </span>
+                {analytics === null && !analyticsError && <p className="meta mt-4">Reading the ledger…</p>}
+              </div>
+
+              {/* Departments — a table, not a second chart */}
+              <div className="panel p-5">
+                <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">Activity by department</h2>
+                <p className="meta mt-0.5">Completed sessions and the people behind them</p>
+                {deptRows.length === 0 ? (
+                  <div className="empty">{analyticsError ? 'Department data is temporarily unavailable.' : analytics ? 'No department data yet.' : 'Reading the ledger…'}</div>
+                ) : (
+                  <div className="mt-4 -mx-1 overflow-x-auto overscroll-x-contain px-1">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Department</th>
+                          <th className="text-right">Sessions</th>
+                          <th className="text-right">Learners</th>
+                          <th className="text-right">Tutors</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {deptRows.map(row => (
+                          <tr key={row.department}>
+                            <td className="font-medium">{row.department}</td>
+                            <td className="num text-right">{row.completed}</td>
+                            <td className="num text-right text-muted-foreground">{row.learners}</td>
+                            <td className="num text-right text-muted-foreground">{row.tutors}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+
+        {subTab === 'pipeline' && (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="panel min-w-0 p-5">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">Top tutors</h2>
+                <span className="meta">By balance</span>
+              </div>
+              <div className="mt-3">
+                {topTutors.length === 0 && <div className="empty">{analyticTutors === null ? 'Reading the ledger…' : 'No tutors on file yet.'}</div>}
+                {topTutors.map((tutor, index) => (
+                  <div key={tutor.id} className="flex items-center gap-3 border-b border-line py-2.5 last:border-0">
+                    <span className="num w-4 text-[13px] text-muted-foreground">{index + 1}</span>
+                    <div className="min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/profile/${tutor.custom_id || tutor.id}`)}
+                        className="truncate text-left text-[14px] font-bold text-ink underline decoration-gold decoration-2 underline-offset-2 hover:decoration-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink"
+                      >
+                        {tutor.name}
+                      </button>
+                      <p className="text-[13px] leading-tight text-muted-foreground">{tutor.program}</p>
+                    </div>
+                    <p className="num text-[14px] text-ink">
+                      {fmtPoints(tutor.points)} <span className="text-[13px] font-normal text-muted-foreground">pts</span>
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="panel min-w-0 p-5">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">Referral pipeline</h2>
+                <span className="num text-[13px] text-muted-foreground">{liveReferrals?.length ?? 0}</span>
+              </div>
+              <div className="mt-4 space-y-3.5">
+                {pipeline.map(row => (
+                  <div key={row.key}>
+                    <div className="flex items-baseline justify-between gap-3 text-[13px]">
+                      <span className="capitalize text-ink">{row.key.replace('-', ' ')}</span>
+                      <span className="num text-ink">{row.count}</span>
+                    </div>
+                    <div className="mt-1.5 h-2.5 w-full border-2 border-ink bg-paper">
+                      <div className="h-full bg-gold" style={{ width: `${Math.max(row.count ? 4 : 0, (row.count / pipelineTotal) * 100)}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {referralsError && <p className="meta mt-4 text-crimson">{referralsError}</p>}
+            </div>
+          </div>
+        )}
+
+        {subTab === 'referrals' && (
+          <div className="space-y-4">
+            <div className="panel min-w-0 p-5">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">Recent referrals</h2>
+                <button type="button" onClick={() => navigate('/referral')} className="text-[13px] font-semibold text-ink underline decoration-gold decoration-2 underline-offset-4 hover:decoration-ink">
+                  Board
+                </button>
+              </div>
+              <div className="mt-3">
+                {referralsLoading && <div className="empty">Reading referrals…</div>}
+                {!referralsLoading && !referralsError && feed.length === 0 && <div className="empty">No referrals yet.</div>}
+                {feed.map(referral => (
+                  <div key={referral.id} className="flex items-start gap-2.5 border-b border-line py-2.5 last:border-0">
+                    <span className={cn('mt-1.5 h-2 w-2 shrink-0 border border-ink', URGENCY_DOT[referral.urgency] || 'bg-ink/30')} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] leading-tight text-ink">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/profile/${referral.learner_custom_id || referral.learner_id || referral.learner}`)}
+                          className="font-bold text-ink underline decoration-gold decoration-2 underline-offset-2 hover:decoration-ink"
+                        >
+                          {referral.learner}
+                        </button>
+                        <span className="text-muted-foreground"> · {referral.topic}</span>
+                      </p>
+                      <p className="mt-1 text-[13px] leading-tight text-muted-foreground">
+                        {referral.subject_code} · {referral.status.replace('-', ' ')}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {rejectedRows.length > 0 && (
+              <div className="panel p-5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">Rejected referrals</h2>
+                  <span className="num text-[13px] text-muted-foreground">{rejectedRows.length}</span>
+                </div>
+                <p className="meta mt-0.5">Flagged as rejected by the board. Removal is permanent.</p>
+                <div className="mt-3">
+                  {rejectedRows.map(referral => (
+                    <div key={referral.id} className="flex items-start gap-3 border-b border-line py-2.5 last:border-0">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] leading-tight text-ink">
+                          <span className="num font-semibold">{referral.referral_code}</span> · {referral.learner}
+                        </p>
+                        <p className="mt-0.5 truncate text-[13px] leading-tight text-muted-foreground">
+                          {referral.subject_code} · {referral.topic} · {referral.faculty}
+                        </p>
+                      </div>
+                      <Button variant="destructive" size="sm" className="shrink-0" onClick={() => removeReferral(referral)}>
+                        Remove
+                      </Button>
+                    </div>
                   ))}
                 </div>
               </div>
-            </div>
-            {analytics === null && !analyticsError && <p className="meta mt-4">Reading the ledger…</p>}
-          </div>
-
-          {/* Departments — a table, not a second chart */}
-          <div className="panel p-5">
-            <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">Activity by department</h2>
-            <p className="meta mt-0.5">Completed sessions and the people behind them</p>
-            {deptRows.length === 0 ? (
-              <div className="empty">{analyticsError ? 'Department data is temporarily unavailable.' : analytics ? 'No department data yet.' : 'Reading the ledger…'}</div>
-            ) : (
-              <div className="mt-4 -mx-1 overflow-x-auto overscroll-x-contain px-1">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Department</th>
-                      <th className="text-right">Sessions</th>
-                      <th className="text-right">Learners</th>
-                      <th className="text-right">Tutors</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {deptRows.map(row => (
-                      <tr key={row.department}>
-                        <td className="font-medium">{row.department}</td>
-                        <td className="num text-right">{row.completed}</td>
-                        <td className="num text-right text-muted-foreground">{row.learners}</td>
-                        <td className="num text-right text-muted-foreground">{row.tutors}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
             )}
-          </div>
-        </div>
-
-        <div className="grid gap-4 lg:grid-cols-3">
-          <div className="panel min-w-0 p-5">
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">Top tutors</h2>
-              <span className="meta">By balance</span>
-            </div>
-            <div className="mt-3">
-              {topTutors.length === 0 && <div className="empty">{analyticTutors === null ? 'Reading the ledger…' : 'No tutors on file yet.'}</div>}
-              {topTutors.map((tutor, index) => (
-                <div key={tutor.id} className="flex items-center gap-3 border-b border-line py-2.5 last:border-0">
-                  <span className="num w-4 text-[13px] text-muted-foreground">{index + 1}</span>
-                  <div className="min-w-0 flex-1">
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/profile/${tutor.custom_id || tutor.id}`)}
-                      className="truncate text-left text-[14px] font-bold text-ink underline decoration-gold decoration-2 underline-offset-2 hover:decoration-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink"
-                    >
-                      {tutor.name}
-                    </button>
-                    <p className="text-[13px] leading-tight text-muted-foreground">{tutor.program}</p>
-                  </div>
-                  <p className="num text-[14px] text-ink">
-                    {fmtPoints(tutor.points)} <span className="text-[13px] font-normal text-muted-foreground">pts</span>
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="panel min-w-0 p-5">
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">Referral pipeline</h2>
-              <span className="num text-[13px] text-muted-foreground">{liveReferrals?.length ?? 0}</span>
-            </div>
-            <div className="mt-4 space-y-3.5">
-              {pipeline.map(row => (
-                <div key={row.key}>
-                  <div className="flex items-baseline justify-between gap-3 text-[13px]">
-                    <span className="capitalize text-ink">{row.key.replace('-', ' ')}</span>
-                    <span className="num text-ink">{row.count}</span>
-                  </div>
-                  <div className="mt-1.5 h-2.5 w-full border-2 border-ink bg-paper">
-                    <div className="h-full bg-gold" style={{ width: `${Math.max(row.count ? 4 : 0, (row.count / pipelineTotal) * 100)}%` }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-            {referralsError && <p className="meta mt-4 text-crimson">{referralsError}</p>}
-          </div>
-
-          <div className="panel min-w-0 p-5">
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">Recent referrals</h2>
-              <button type="button" onClick={() => navigate('/referral')} className="text-[13px] font-semibold text-ink underline decoration-gold decoration-2 underline-offset-4 hover:decoration-ink">
-                Board
-              </button>
-            </div>
-            <div className="mt-3">
-              {referralsLoading && <div className="empty">Reading referrals…</div>}
-              {!referralsLoading && !referralsError && feed.length === 0 && <div className="empty">No referrals yet.</div>}
-              {feed.map(referral => (
-                <div key={referral.id} className="flex items-start gap-2.5 border-b border-line py-2.5 last:border-0">
-                  <span className={cn('mt-1.5 h-2 w-2 shrink-0 border border-ink', URGENCY_DOT[referral.urgency] || 'bg-ink/30')} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] leading-tight text-ink">
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/profile/${referral.learner_custom_id || referral.learner_id || referral.learner}`)}
-                        className="font-bold text-ink underline decoration-gold decoration-2 underline-offset-2 hover:decoration-ink"
-                      >
-                        {referral.learner}
-                      </button>
-                      <span className="text-muted-foreground"> · {referral.topic}</span>
-                    </p>
-                    <p className="mt-1 text-[13px] leading-tight text-muted-foreground">
-                      {referral.subject_code} · {referral.status.replace('-', ' ')}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {rejectedRows.length > 0 && (
-          <div className="panel p-5">
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">Rejected referrals</h2>
-              <span className="num text-[13px] text-muted-foreground">{rejectedRows.length}</span>
-            </div>
-            <p className="meta mt-0.5">Flagged as rejected by the board. Removal is permanent.</p>
-            <div className="mt-3">
-              {rejectedRows.map(referral => (
-                <div key={referral.id} className="flex items-start gap-3 border-b border-line py-2.5 last:border-0">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] leading-tight text-ink">
-                      <span className="num font-semibold">{referral.referral_code}</span> · {referral.learner}
-                    </p>
-                    <p className="mt-0.5 truncate text-[13px] leading-tight text-muted-foreground">
-                      {referral.subject_code} · {referral.topic} · {referral.faculty}
-                    </p>
-                  </div>
-                  <Button variant="destructive" size="sm" className="shrink-0" onClick={() => removeReferral(referral)}>
-                    Remove
-                  </Button>
-                </div>
-              ))}
-            </div>
           </div>
         )}
         {renderConfirmDialog()}
@@ -932,106 +966,144 @@ export default function Dashboard({ role, user, showToast }) {
           )}
         />
 
-        <Metrics items={stats} />
+        <SubTabs
+          ariaLabel="Faculty board sections"
+          value={subTab}
+          onChange={setSubTab}
+          tabs={[
+            { id: 'primary', label: 'Referral board', badge: board.length },
+            { id: 'venues', label: 'Campus venues' },
+          ]}
+        />
 
-        {referralsError && (
-          <ErrorBanner
-            message={referralsError}
-            onRetry={reloadReferrals}
-          />
-        )}
-        {referralsLoading && <div className="panel empty">Reading the board…</div>}
+        {subTab === 'primary' && (
+          <>
+            <Metrics items={stats} />
 
-        {!referralsLoading && !referralsError && (
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-            {columns.map(column => (
-              <div key={column.key} className="border-2 border-ink bg-surface-quiet p-2.5">
-                <div className="flex items-center justify-between gap-2 border-b-2 border-ink px-1 pb-2.5">
-                  <div className="flex items-center gap-2 text-[13px] font-bold text-ink">
-                    <span className={cn('h-2 w-2 border border-ink', column.dot)} />
-                    {column.label}
-                  </div>
-                  <span className="num border-2 border-ink bg-paper px-1.5 text-[13px]">{column.items.length}</span>
+            {referralsError && (
+              <ErrorBanner
+                message={referralsError}
+                onRetry={reloadReferrals}
+              />
+            )}
+            {referralsLoading && <div className="panel empty">Reading the board…</div>}
+
+            {!referralsLoading && !referralsError && (
+              <>
+                {/* Mobile / tablet column filter so users don't scroll through 5 stacked columns */}
+                <div className="tab-strip py-0.5 xl:hidden" role="group" aria-label="Filter board columns">
+                  {[{ key: 'all', label: 'All columns', count: board.length }, ...columns.map(c => ({ key: c.key, label: c.label, count: c.items.length }))].map(opt => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setFacultyBoardFilter(opt.key)}
+                      className={cn(
+                        'inline-flex min-h-[38px] items-center gap-1.5 border-2 border-ink px-2.5 py-1 text-[12px] font-bold',
+                        facultyBoardFilter === opt.key
+                          ? 'bg-gold text-ink shadow-[2px_2px_0_var(--color-ink)]'
+                          : 'bg-paper text-ink',
+                      )}
+                    >
+                      <span>{opt.label}</span>
+                      <span className="num text-[11px] opacity-80">({opt.count})</span>
+                    </button>
+                  ))}
                 </div>
 
-                <div className="mt-2.5 space-y-2.5">
-                  {column.items.map(referral => {
-                    const completed = Number(referral.hours_completed) || 0;
-                    const required = Number(referral.hours_required) || 1;
-                    const pct = Math.min(100, (completed / required) * 100);
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+                  {columns.map(column => {
+                    const hiddenOnMobile = facultyBoardFilter !== 'all' && facultyBoardFilter !== column.key;
                     return (
-                      <article key={referral.id} className="border-2 border-ink bg-paper p-3.5 shadow-[3px_3px_0_var(--color-ink)] transition-transform hover:-translate-y-0.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/profile/${referral.learner_custom_id || referral.learner_id || referral.learner}`)}
-                            className="font-display text-left text-[14px] font-bold leading-snug text-ink underline decoration-gold decoration-2 underline-offset-2 hover:decoration-ink"
-                          >
-                            {referral.learner}
-                          </button>
-                          <span className={cn('mt-1.5 h-2 w-2 shrink-0 border border-ink', URGENCY_DOT[referral.urgency] || 'bg-ink/30')} title={`${referral.urgency} urgency`} />
+                    <div key={column.key} className={cn('border-2 border-ink bg-surface-quiet p-2.5', hiddenOnMobile && 'hidden xl:block')}>
+                      <div className="flex items-center justify-between gap-2 border-b-2 border-ink px-1 pb-2.5">
+                        <div className="flex items-center gap-2 text-[13px] font-bold text-ink">
+                          <span className={cn('h-2 w-2 border border-ink', column.dot)} />
+                          {column.label}
                         </div>
-                        <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground">
-                          {referral.subject} · {referral.topic}
-                        </p>
+                        <span className="num border-2 border-ink bg-paper px-1.5 text-[13px]">{column.items.length}</span>
+                      </div>
 
-                        <div className="mt-3 flex items-baseline justify-between gap-2 text-[13px]">
-                          <span className="capitalize text-muted-foreground">{referral.urgency} urgency</span>
-                          <span className="num text-ink">{completed}/{required}h</span>
-                        </div>
-                        <div className="mt-1.5 h-2 w-full border border-ink bg-paper">
-                          <div className="h-full bg-gold" style={{ width: `${pct}%` }} />
-                        </div>
+                      <div className="mt-2.5 space-y-2.5">
+                        {column.items.map(referral => {
+                          const completed = Number(referral.hours_completed) || 0;
+                          const required = Number(referral.hours_required) || 1;
+                          const pct = Math.min(100, (completed / required) * 100);
+                          return (
+                            <article key={referral.id} className="border-2 border-ink bg-paper p-3.5 shadow-[3px_3px_0_var(--color-ink)] transition-transform hover:-translate-y-0.5">
+                              <div className="flex items-start justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => navigate(`/profile/${referral.learner_custom_id || referral.learner_id || referral.learner}`)}
+                                  className="font-display text-left text-[14px] font-bold leading-snug text-ink underline decoration-gold decoration-2 underline-offset-2 hover:decoration-ink"
+                                >
+                                  {referral.learner}
+                                </button>
+                                <span className={cn('mt-1.5 h-2 w-2 shrink-0 border border-ink', URGENCY_DOT[referral.urgency] || 'bg-ink/30')} title={`${referral.urgency} urgency`} />
+                              </div>
+                              <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground">
+                                {referral.subject} · {referral.topic}
+                              </p>
 
-                        {referral.assigned_tutor && (
-                          <p className="mt-2 truncate text-[13px] text-muted-foreground">
-                            Tutor ·{' '}
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/profile/${referral.tutor_custom_id || referral.tutor_id || referral.assigned_tutor}`)}
-                              className="font-bold text-ink underline decoration-gold decoration-2 underline-offset-2 hover:decoration-ink"
-                            >
-                              {referral.assigned_tutor}
-                            </button>
-                          </p>
-                        )}
-                        {referral.notes && <p className="mt-2 line-clamp-2 text-[13px] leading-snug text-muted-foreground">{referral.notes}</p>}
-                        <p className="mt-2 text-[13px] text-muted-foreground">{fmtDate(referral.date)} · {referral.faculty}</p>
-                        {(referral.status === 'flagged' || referral.status === 'rejected') && (
-                          <div className="mt-3 border-t border-line pt-2.5">
-                            {referral.status === 'flagged'
-                              ? (
-                                <Button variant="outline" size="sm" className="w-full" onClick={() => rejectReferral(referral)}>
-                                  Reject referral
-                                </Button>
-                              )
-                              : (
-                                <p className="text-center text-[12px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                                  Removal is a superadmin action
+                              <div className="mt-3 flex items-baseline justify-between gap-2 text-[13px]">
+                                <span className="capitalize text-muted-foreground">{referral.urgency} urgency</span>
+                                <span className="num text-ink">{completed}/{required}h</span>
+                              </div>
+                              <div className="mt-1.5 h-2 w-full border border-ink bg-paper">
+                                <div className="h-full bg-gold" style={{ width: `${pct}%` }} />
+                              </div>
+
+                              {referral.assigned_tutor && (
+                                <p className="mt-2 truncate text-[13px] text-muted-foreground">
+                                  Tutor ·{' '}
+                                  <button
+                                    type="button"
+                                    onClick={() => navigate(`/profile/${referral.tutor_custom_id || referral.tutor_id || referral.assigned_tutor}`)}
+                                    className="font-bold text-ink underline decoration-gold decoration-2 underline-offset-2 hover:decoration-ink"
+                                  >
+                                    {referral.assigned_tutor}
+                                  </button>
                                 </p>
                               )}
-                          </div>
+                              {referral.notes && <p className="mt-2 line-clamp-2 text-[13px] leading-snug text-muted-foreground">{referral.notes}</p>}
+                              <p className="mt-2 text-[13px] text-muted-foreground">{fmtDate(referral.date)} · {referral.faculty}</p>
+                              {(referral.status === 'flagged' || referral.status === 'rejected') && (
+                                <div className="mt-3 border-t border-line pt-2.5">
+                                  {referral.status === 'flagged'
+                                    ? (
+                                      <Button variant="outline" size="sm" className="w-full" onClick={() => rejectReferral(referral)}>
+                                        Reject referral
+                                      </Button>
+                                    )
+                                    : (
+                                      <p className="text-center text-[12px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                                        Removal is a superadmin action
+                                      </p>
+                                    )}
+                                </div>
+                              )}
+                            </article>
+                          );
+                        })}
+                        {column.items.length === 0 && (
+                          <div className="border-2 border-dashed border-ink/30 px-2 py-8 text-center text-[13px] text-muted-foreground">Nothing here.</div>
                         )}
-                      </article>
-                    );
-                  })}
-                  {column.items.length === 0 && (
-                    <div className="border-2 border-dashed border-ink/30 px-2 py-8 text-center text-[13px] text-muted-foreground">Nothing here.</div>
-                  )}
+                      </div>
+                    </div>
+                  );})}
                 </div>
+              </>
+            )}
+
+            {!referralsLoading && !referralsError && board.length === 0 && (
+              <div className="panel flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+                <p className="text-[14px] text-muted-foreground">The board is empty. Start with a student who needs a hand.</p>
+                <Button variant="outline" size="sm" onClick={() => navigate('/referral')}>Write the first referral</Button>
               </div>
-            ))}
-          </div>
+            )}
+          </>
         )}
 
-        {!referralsLoading && !referralsError && board.length === 0 && (
-          <div className="panel flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-            <p className="text-[14px] text-muted-foreground">The board is empty. Start with a student who needs a hand.</p>
-            <Button variant="outline" size="sm" onClick={() => navigate('/referral')}>Write the first referral</Button>
-          </div>
-        )}
-
-        <CampusVenuesManager showToast={showToast} />
+        {subTab === 'venues' && <CampusVenuesManager showToast={showToast} />}
         {renderConfirmDialog()}
       </div>
     );
@@ -1062,108 +1134,138 @@ export default function Dashboard({ role, user, showToast }) {
           )}
         />
 
-        <div className="panel flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-[13px] font-semibold text-muted-foreground">Tutor availability</p>
-            <p className="mt-0.5 text-[14px] text-ink">
-              {tutorAvailable
-                ? 'Accepting new session requests from learners.'
-                : 'Paused — learners cannot send you new session requests.'}
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="status-pill">
-              <span className={cn('status-dot', tutorAvailable ? 'bg-emerald' : 'bg-crimson')} />
-              {tutorAvailable ? 'Available' : 'Paused'}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={savingAvailability}
-              onClick={handleToggleAvailability}
-            >
-              {savingAvailability ? 'Saving…' : tutorAvailable ? 'Pause requests' : 'Resume requests'}
-            </Button>
-          </div>
-        </div>
+        <SubTabs
+          ariaLabel="Tutor overview sections"
+          value={subTab}
+          onChange={setSubTab}
+          tabs={[
+            { id: 'primary', label: 'Summary' },
+            {
+              id: 'requests',
+              label: 'Requests',
+              badge: sessionRequests?.length ?? 0,
+              highlight: (sessionRequests?.length ?? 0) > 0,
+            },
+            { id: 'upcoming', label: 'Upcoming', badge: upcoming.length },
+            { id: 'records', label: 'Session records', badge: mine.length },
+          ]}
+        />
 
-        <div className="grid gap-4 lg:grid-cols-3">
-          <div className="panel p-5 lg:col-span-2">
-            <div className="flex flex-wrap items-start justify-between gap-4">
+        {subTab === 'primary' && (
+          <>
+            <div className="panel flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-[13px] font-semibold text-muted-foreground">Community points</p>
-                <p className="num mt-2 text-[36px] leading-none text-ink sm:text-[48px]">
-                  {walletBalance === null ? '—' : fmtPoints(walletBalance)}
-                  <span className="ml-2 text-[15px] font-normal tracking-normal text-muted-foreground sm:text-[16px]">pts</span>
+                <p className="text-[13px] font-semibold text-muted-foreground">Tutor availability</p>
+                <p className="mt-0.5 text-[14px] text-ink">
+                  {tutorAvailable
+                    ? 'Accepting new session requests from learners.'
+                    : 'Paused — learners cannot send you new session requests.'}
                 </p>
               </div>
-              <span className="status-pill shrink-0">
-                <span className={cn('status-dot', 'bg-emerald')} /> Ledger current
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="status-pill">
+                  <span className={cn('status-dot', tutorAvailable ? 'bg-emerald' : 'bg-crimson')} />
+                  {tutorAvailable ? 'Available' : 'Paused'}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={savingAvailability}
+                  onClick={handleToggleAvailability}
+                >
+                  {savingAvailability ? 'Saving…' : tutorAvailable ? 'Pause requests' : 'Resume requests'}
+                </Button>
+              </div>
             </div>
 
-            <div className="mt-5 grid grid-cols-3 gap-2.5 sm:mt-6 sm:gap-4">
-              {[
-                { label: 'Sessions completed', value: completed.length },
-                { label: 'Average rating', value: avgRating },
-                { label: 'Hours tutored', value: hoursTutored ? Number(hoursTutored.toFixed(1)) : '0' },
-              ].map((stat, index) => (
-                <div key={stat.label} className={cn('min-w-0', index > 0 && 'border-l border-line pl-2.5 sm:pl-4')}>
-                  <p className="num text-[18px] leading-none text-ink sm:text-[20px]">{stat.value}</p>
-                  <p className="mt-1.5 text-[12px] leading-snug text-muted-foreground sm:text-[13px]">{stat.label}</p>
-                </div>
-              ))}
-            </div>
-            <p className="mt-5 text-[13px] text-muted-foreground">50 points post after each completed and double-confirmed session.</p>
-          </div>
-
-          <div className="panel p-5">
-            <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">At a glance</h2>
-            <div className="mt-4 space-y-3">
-              {[
-                { label: 'Upcoming sessions', value: upcoming.length },
-                { label: 'Tutored this term', value: `${Number(hoursTutored.toFixed(1))} hrs` },
-                { label: 'Sessions rated 5', value: completed.filter(s => Number(s.rating) === 5).length },
-              ].map(row => (
-                <div key={row.label} className="flex items-baseline justify-between gap-3 border-b border-line pb-2.5 last:border-0 last:pb-0">
-                  <span className="text-[13px] text-muted-foreground">{row.label}</span>
-                  <span className="num text-[14px] text-ink">{row.value}</span>
-                </div>
-              ))}
-            </div>
-            <div className="mt-5">
-              <p className="text-[13px] text-muted-foreground">Next session</p>
-              {next ? (
-                <>
-                  <div className="mt-1 flex flex-wrap items-center gap-2">
-                    <p className="text-[14px] font-medium text-ink">{fmtLongDate(next.date)} · {next.time}</p>
-                    <SessionModeBadge mode={next.mode} compact />
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div className="panel p-5 lg:col-span-2">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <p className="text-[13px] font-semibold text-muted-foreground">Community points</p>
+                    <p className="num mt-2 text-[36px] leading-none text-ink sm:text-[48px]">
+                      {walletBalance === null ? '—' : fmtPoints(walletBalance)}
+                      <span className="ml-2 text-[15px] font-normal tracking-normal text-muted-foreground sm:text-[16px]">pts</span>
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-[13px] text-muted-foreground">
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/profile/${next.learner_custom_id || next.learner_id}`)}
-                      className="font-bold text-ink underline decoration-gold decoration-2 underline-offset-2 hover:decoration-ink"
-                    >
-                      {next.learner_name}
-                    </button>{' '}
-                    · {next.subject}
-                  </p>
-                  <p className="mt-0.5 text-[13px] text-muted-foreground">{next.venue_name || next.location}</p>
-                </>
-              ) : (
-                <p className="mt-1 text-[14px] text-muted-foreground">No session booked.</p>
-              )}
-            </div>
-          </div>
-        </div>
+                  <span className="status-pill shrink-0">
+                    <span className={cn('status-dot', 'bg-emerald')} /> Ledger current
+                  </span>
+                </div>
 
-        {sessionRequests && sessionRequests.length > 0 && (() => {
+                <div className="mt-5 grid grid-cols-3 gap-2.5 sm:mt-6 sm:gap-4">
+                  {[
+                    { label: 'Sessions completed', value: completed.length },
+                    { label: 'Average rating', value: avgRating },
+                    { label: 'Hours tutored', value: hoursTutored ? Number(hoursTutored.toFixed(1)) : '0' },
+                  ].map((stat, index) => (
+                    <div key={stat.label} className={cn('min-w-0', index > 0 && 'border-l border-line pl-2.5 sm:pl-4')}>
+                      <p className="num text-[18px] leading-none text-ink sm:text-[20px]">{stat.value}</p>
+                      <p className="mt-1.5 text-[12px] leading-snug text-muted-foreground sm:text-[13px]">{stat.label}</p>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-5 text-[13px] text-muted-foreground">50 points post after each completed and double-confirmed session.</p>
+              </div>
+
+              <div className="panel p-5">
+                <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">At a glance</h2>
+                <div className="mt-4 space-y-3">
+                  {[
+                    { label: 'Upcoming sessions', value: upcoming.length },
+                    { label: 'Tutored this term', value: `${Number(hoursTutored.toFixed(1))} hrs` },
+                    { label: 'Sessions rated 5', value: completed.filter(s => Number(s.rating) === 5).length },
+                  ].map(row => (
+                    <div key={row.label} className="flex items-baseline justify-between gap-3 border-b border-line pb-2.5 last:border-0 last:pb-0">
+                      <span className="text-[13px] text-muted-foreground">{row.label}</span>
+                      <span className="num text-[14px] text-ink">{row.value}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-5">
+                  <p className="text-[13px] text-muted-foreground">Next session</p>
+                  {next ? (
+                    <>
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <p className="text-[14px] font-medium text-ink">{fmtLongDate(next.date)} · {next.time}</p>
+                        <SessionModeBadge mode={next.mode} compact />
+                      </div>
+                      <p className="mt-0.5 text-[13px] text-muted-foreground">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/profile/${next.learner_custom_id || next.learner_id}`)}
+                          className="font-bold text-ink underline decoration-gold decoration-2 underline-offset-2 hover:decoration-ink"
+                        >
+                          {next.learner_name}
+                        </button>{' '}
+                        · {next.subject}
+                      </p>
+                      <p className="mt-0.5 text-[13px] text-muted-foreground">{next.venue_name || next.location}</p>
+                    </>
+                  ) : (
+                    <p className="mt-1 text-[14px] text-muted-foreground">No session booked.</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+
+        {subTab === 'requests' && (() => {
+          const list = sessionRequests ?? [];
+          if (sessionRequests === null) return <div className="panel empty">Reading session requests…</div>;
+          if (list.length === 0) {
+            return (
+              <div className="panel empty">
+                No pending session requests right now. New requests from learners will appear here.
+              </div>
+            );
+          }
           const pageSize = 3;
-          const total = sessionRequests.length;
+          const total = list.length;
           const maxPage = Math.max(1, Math.ceil(total / pageSize));
           const currentPage = Math.min(tutorRequestsPage, maxPage);
-          const pagedRequests = sessionRequests.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+          const pagedRequests = list.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
           return (
             <div className="panel border-2 border-gold bg-card p-5">
@@ -1267,7 +1369,7 @@ export default function Dashboard({ role, user, showToast }) {
           );
         })()}
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        {subTab === 'upcoming' && (
           <div className="panel min-w-0">
             <div className="flex items-center justify-between gap-3 border-b-2 border-ink bg-surface-quiet px-5 py-4">
               <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">Upcoming sessions</h2>
@@ -1277,7 +1379,7 @@ export default function Dashboard({ role, user, showToast }) {
             {sessionsMine !== null && upcoming.length === 0 && <div className="empty">No upcoming sessions booked.</div>}
             {(() => {
               const sorted = [...upcoming].sort((a, b) => String(a.date).localeCompare(String(b.date)));
-              const pageSize = 3;
+              const pageSize = 4;
               const total = sorted.length;
               const maxPage = Math.max(1, Math.ceil(total / pageSize));
               const currentPage = Math.min(upcomingPage, maxPage);
@@ -1286,7 +1388,7 @@ export default function Dashboard({ role, user, showToast }) {
               return (
                 <>
                   {pagedUpcoming.map(session => (
-                    <div key={session.id} className="flex items-start justify-between gap-4 border-b border-line px-5 py-3.5 last:border-0">
+                    <div key={session.id} className="flex flex-col gap-3 border-b border-line px-5 py-3.5 last:border-0 sm:flex-row sm:items-start sm:justify-between">
                       <div className="flex min-w-0 items-start gap-3">
                         <button
                           type="button"
@@ -1307,14 +1409,14 @@ export default function Dashboard({ role, user, showToast }) {
                           <p className="mt-0.5 truncate text-[13px] leading-tight text-muted-foreground">{session.subject} · {session.topic}</p>
                         </div>
                       </div>
-                      <div className="shrink-0 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
+                      <div className="shrink-0 sm:text-right">
+                        <div className="flex items-center gap-1.5 sm:justify-end">
                           <SessionModeBadge mode={session.mode} compact />
                         </div>
                         <p className="num mt-1 text-[13px] text-ink">{fmtLongDate(session.date)}</p>
                         <p className="mt-0.5 text-[13px] text-muted-foreground">{session.time} · {session.duration}</p>
                         <p className="mt-0.5 text-[13px] text-muted-foreground">{session.venue_name || session.location}</p>
-                        <div className="mt-2 flex items-center justify-end gap-1.5">
+                        <div className="mt-2 flex items-center gap-1.5 sm:justify-end">
                           <Button
                             variant="outline"
                             size="sm"
@@ -1349,17 +1451,17 @@ export default function Dashboard({ role, user, showToast }) {
               );
             })()}
           </div>
+        )}
 
-          <div className="space-y-3 min-w-0">
-            <h2 className="font-display text-[18px] font-bold leading-tight tracking-[-0.02em]">Session records</h2>
-            <GoogleClassroomSessions
-              role="tutor"
-              refreshTrigger={sessionsRefreshKey}
-              onReschedule={openRescheduleModal}
-              onCancelSession={handleCancelSession}
-            />
-          </div>
-        </div>
+        {subTab === 'records' && (
+          <GoogleClassroomSessions
+            role="tutor"
+            pageSize={6}
+            refreshTrigger={sessionsRefreshKey}
+            onReschedule={openRescheduleModal}
+            onCancelSession={handleCancelSession}
+          />
+        )}
         {renderConfirmDialog()}
       </div>
     );
@@ -1386,12 +1488,38 @@ export default function Dashboard({ role, user, showToast }) {
         action={<Button onClick={() => navigate('/wizard')}>Find a tutor</Button>}
       />
 
-      {sessionRequests && sessionRequests.length > 0 && (() => {
+      <SubTabs
+        ariaLabel="Learner progress sections"
+        value={subTab}
+        onChange={setSubTab}
+        tabs={[
+          { id: 'primary', label: 'Progress' },
+          {
+            id: 'requests',
+            label: 'Requests',
+            badge: sessionRequests?.length ?? 0,
+            highlight: (sessionRequests?.length ?? 0) > 0,
+          },
+          { id: 'records', label: 'Session records', badge: mine.length },
+        ]}
+      />
+
+      {subTab === 'requests' && (() => {
+        const list = sessionRequests ?? [];
+        if (sessionRequests === null) return <div className="panel empty">Reading your session requests…</div>;
+        if (list.length === 0) {
+          return (
+            <div className="panel flex flex-col items-center gap-3 px-6 py-10 text-center">
+              <p className="text-[14px] text-muted-foreground">No pending session requests right now.</p>
+              <Button variant="outline" size="sm" onClick={() => navigate('/wizard')}>Find a tutor</Button>
+            </div>
+          );
+        }
         const pageSize = 3;
-        const total = sessionRequests.length;
+        const total = list.length;
         const maxPage = Math.max(1, Math.ceil(total / pageSize));
         const currentPage = Math.min(requestsPage, maxPage);
-        const pagedRequests = sessionRequests.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+        const pagedRequests = list.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
         return (
           <div className="panel panel-pad border-2 border-gold bg-card">
@@ -1482,122 +1610,126 @@ export default function Dashboard({ role, user, showToast }) {
         );
       })()}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="panel panel-pad lg:col-span-2">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">Mandatory hours</h2>
-            {myReferral && !referralsError && !referralsLoading && (
-              <span className="inline-flex items-center gap-1.5 border-2 border-ink bg-surface-highlight px-2 py-0.5 text-[11px] font-bold text-ink">
-                <span className="h-2 w-2 bg-amber" aria-hidden="true" />
-                Active referral
-              </span>
-            )}
-          </div>
-
-          <div className="mt-3">
-            <LoadState
-              inline
-              loading={referralsLoading}
-              error={referralsError}
-              empty={!myReferral}
-              onRetry={reloadReferrals}
-              errorText="We couldn't load your referral. Try again."
-              emptyText="No required hours right now. If your adviser refers you, they'll show up here."
-              skeleton={(
-                <div className="space-y-3">
-                  <div className="flex items-baseline justify-between">
-                    <div className="skeleton h-10 w-28" />
-                    <div className="skeleton h-5 w-10" />
-                  </div>
-                  <div className="skeleton h-3 w-full" />
-                  <div className="skeleton h-4 w-3/4" />
-                  <div className="skeleton h-4 w-1/2" />
-                </div>
-              )}
-            >
-              {myReferral && (
-                <div>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <div className="flex items-end gap-2">
-                      <p className="num text-[44px] leading-none text-ink sm:text-[48px]">{completedHours}</p>
-                      <p className="mb-1 text-[15px] text-muted-foreground">/ {required} hrs</p>
-                    </div>
-                    <span className="num text-[14px] text-ink">{Math.round(progress)}%</span>
-                  </div>
-
-                  <div className="mt-3 h-3 w-full border-2 border-ink bg-paper">
-                    <div className="h-full bg-gold transition-[width] duration-500" style={{ width: `${progress}%` }} />
-                  </div>
-
-                  <div className="mt-3 space-y-1 text-[13px]">
-                    <p className="font-bold text-ink">
-                      {myReferral.subject} — {myReferral.topic}
-                    </p>
-                    <p className="text-muted-foreground">
-                      Referred by {myReferral.faculty}
-                    </p>
-                    {myReferral.notes && (
-                      <p className="callout mt-2 text-[13px] leading-snug text-muted-foreground">
-                        “{myReferral.notes}”
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="mt-3 flex flex-col gap-1 border-t border-line pt-2.5 text-[13px] text-muted-foreground">
-                    <span>
-                      {remaining > 0 ? `${remaining} hours remaining` : 'All required hours logged — awaiting resolution'}
-                    </span>
-                    <span>Hours post after each verified session wrap-up.</span>
-                  </div>
-
-                  <div className="mt-3.5">
-                    <Button variant="outline" className="w-full sm:w-auto" onClick={() => navigate('/wizard')}>
-                      Book a session
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </LoadState>
-          </div>
-        </div>
-
-        <div className="panel panel-pad">
-          <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">This term</h2>
-          <div className="mt-3.5 space-y-2.5">
-            {[
-              { label: 'Sessions logged', value: mine.length },
-              { label: 'Upcoming', value: myUpcoming.length },
-              { label: 'Hours logged', value: Number(hoursLogged.toFixed(1)) },
-              { label: 'Tutors worked with', value: distinctTutors },
-            ].map(row => (
-              <div key={row.label} className="flex items-baseline justify-between gap-3 border-b border-line pb-2.5 last:border-0 last:pb-0">
-                <span className="text-[13px] text-muted-foreground">{row.label}</span>
-                <span className="num text-[14px] text-ink">{row.value}</span>
+      {subTab === 'primary' && (
+        <>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="panel panel-pad lg:col-span-2">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">Mandatory hours</h2>
+                {myReferral && !referralsError && !referralsLoading && (
+                  <span className="inline-flex items-center gap-1.5 border-2 border-ink bg-surface-highlight px-2 py-0.5 text-[11px] font-bold text-ink">
+                    <span className="h-2 w-2 bg-amber" aria-hidden="true" />
+                    Active referral
+                  </span>
+                )}
               </div>
-            ))}
-          </div>
-        </div>
-      </div>
 
-      <div className="space-y-3">
-        <h2 className="font-display text-[18px] font-bold leading-tight tracking-[-0.02em]">Session records</h2>
+              <div className="mt-3">
+                <LoadState
+                  inline
+                  loading={referralsLoading}
+                  error={referralsError}
+                  empty={!myReferral}
+                  onRetry={reloadReferrals}
+                  errorText="We couldn't load your referral. Try again."
+                  emptyText="No required hours right now. If your adviser refers you, they'll show up here."
+                  skeleton={(
+                    <div className="space-y-3">
+                      <div className="flex items-baseline justify-between">
+                        <div className="skeleton h-10 w-28" />
+                        <div className="skeleton h-5 w-10" />
+                      </div>
+                      <div className="skeleton h-3 w-full" />
+                      <div className="skeleton h-4 w-3/4" />
+                      <div className="skeleton h-4 w-1/2" />
+                    </div>
+                  )}
+                >
+                  {myReferral && (
+                    <div>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <div className="flex items-end gap-2">
+                          <p className="num text-[44px] leading-none text-ink sm:text-[48px]">{completedHours}</p>
+                          <p className="mb-1 text-[15px] text-muted-foreground">/ {required} hrs</p>
+                        </div>
+                        <span className="num text-[14px] text-ink">{Math.round(progress)}%</span>
+                      </div>
+
+                      <div className="mt-3 h-3 w-full border-2 border-ink bg-paper">
+                        <div className="h-full bg-gold transition-[width] duration-500" style={{ width: `${progress}%` }} />
+                      </div>
+
+                      <div className="mt-3 space-y-1 text-[13px]">
+                        <p className="font-bold text-ink">
+                          {myReferral.subject} — {myReferral.topic}
+                        </p>
+                        <p className="text-muted-foreground">
+                          Referred by {myReferral.faculty}
+                        </p>
+                        {myReferral.notes && (
+                          <p className="callout mt-2 text-[13px] leading-snug text-muted-foreground">
+                            “{myReferral.notes}”
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="mt-3 flex flex-col gap-1 border-t border-line pt-2.5 text-[13px] text-muted-foreground">
+                        <span>
+                          {remaining > 0 ? `${remaining} hours remaining` : 'All required hours logged — awaiting resolution'}
+                        </span>
+                        <span>Hours post after each verified session wrap-up.</span>
+                      </div>
+
+                      <div className="mt-3.5">
+                        <Button variant="outline" className="w-full sm:w-auto" onClick={() => navigate('/wizard')}>
+                          Book a session
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </LoadState>
+              </div>
+            </div>
+
+            <div className="panel panel-pad">
+              <h2 className="font-display text-[17px] font-bold leading-tight tracking-[-0.02em]">This term</h2>
+              <div className="mt-3.5 space-y-2.5">
+                {[
+                  { label: 'Sessions logged', value: mine.length },
+                  { label: 'Upcoming', value: myUpcoming.length },
+                  { label: 'Hours logged', value: Number(hoursLogged.toFixed(1)) },
+                  { label: 'Tutors worked with', value: distinctTutors },
+                ].map(row => (
+                  <div key={row.label} className="flex items-baseline justify-between gap-3 border-b border-line pb-2.5 last:border-0 last:pb-0">
+                    <span className="text-[13px] text-muted-foreground">{row.label}</span>
+                    <span className="num text-[14px] text-ink">{row.value}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {showToast && (
+            <p className="text-[13px] text-muted-foreground">
+              Need a hand? Ask your faculty adviser or book a peer tutor from the catalog.
+            </p>
+          )}
+          <div className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+            <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.6} />
+            Your record is append-only. Changes appear after each verified session.
+          </div>
+        </>
+      )}
+
+      {subTab === 'records' && (
         <GoogleClassroomSessions
           role="learner"
+          pageSize={6}
           refreshTrigger={sessionsRefreshKey}
           onReschedule={openRescheduleModal}
           onCancelSession={handleCancelSession}
         />
-      </div>
-
-      {showToast && (
-        <p className="text-[13px] text-muted-foreground">
-          Need a hand? Ask your faculty adviser or book a peer tutor from the catalog.
-        </p>
       )}
-      <div className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
-        <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.6} />
-        Your record is append-only. Changes appear after each verified session.
-      </div>
       {renderConfirmDialog()}
     </div>
   );
