@@ -46,13 +46,13 @@ export default function Pagination({
         <strong className="font-semibold text-ink">{totalItems}</strong> {itemName}
       </span>
 
-      <div className="flex items-center gap-1.5" role="group" aria-label="Page selection">
+      <div className="flex flex-wrap items-center justify-center gap-1.5" role="group" aria-label="Page selection">
         {/* Previous Button */}
         <button
           type="button"
           onClick={() => onPageChange(currentPage - 1)}
           disabled={currentPage <= 1}
-          className="flex min-h-[38px] items-center gap-1 border-2 border-ink bg-paper px-2.5 py-1 text-[13px] font-bold text-ink shadow-[2px_2px_0_var(--color-ink)] transition-transform hover:-translate-y-px active:translate-x-0.5 active:translate-y-0.5 disabled:pointer-events-none disabled:opacity-40"
+          className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 border-2 border-ink bg-paper px-2.5 py-1 text-[13px] font-bold text-ink shadow-[2px_2px_0_var(--color-ink)] transition-transform hover:-translate-y-px active:translate-x-0.5 active:translate-y-0.5 disabled:pointer-events-none disabled:opacity-40 sm:min-h-[38px] sm:min-w-[38px]"
           aria-label="Previous page"
         >
           <ChevronLeft className="h-4 w-4" strokeWidth={2.4} />
@@ -63,7 +63,7 @@ export default function Pagination({
         {pages.map((p, idx) => {
           if (p === '...') {
             return (
-              <span key={`ellipsis-${idx}`} className="px-1 text-muted-foreground font-bold">
+              <span key={`ellipsis-${idx}`} className="px-1 font-bold text-muted-foreground">
                 …
               </span>
             );
@@ -76,7 +76,7 @@ export default function Pagination({
               type="button"
               onClick={() => onPageChange(p)}
               className={cn(
-                'min-h-[38px] min-w-[38px] border-2 border-ink px-2.5 py-1 text-[13px] font-bold transition-[transform,box-shadow]',
+                'min-h-[44px] min-w-[44px] border-2 border-ink px-2.5 py-1 text-[13px] font-bold transition-[transform,box-shadow] sm:min-h-[38px] sm:min-w-[38px]',
                 isCurrent
                   ? 'bg-gold text-ink shadow-[2px_2px_0_var(--color-ink)]'
                   : 'bg-paper text-ink shadow-[1px_1px_0_var(--color-ink)] hover:bg-surface-highlight'
@@ -94,7 +94,7 @@ export default function Pagination({
           type="button"
           onClick={() => onPageChange(currentPage + 1)}
           disabled={currentPage >= totalPages}
-          className="flex min-h-[38px] items-center gap-1 border-2 border-ink bg-paper px-2.5 py-1 text-[13px] font-bold text-ink shadow-[2px_2px_0_var(--color-ink)] transition-transform hover:-translate-y-px active:translate-x-0.5 active:translate-y-0.5 disabled:pointer-events-none disabled:opacity-40"
+          className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 border-2 border-ink bg-paper px-2.5 py-1 text-[13px] font-bold text-ink shadow-[2px_2px_0_var(--color-ink)] transition-transform hover:-translate-y-px active:translate-x-0.5 active:translate-y-0.5 disabled:pointer-events-none disabled:opacity-40 sm:min-h-[38px] sm:min-w-[38px]"
           aria-label="Next page"
         >
           <span className="hidden sm:inline">Next</span>
