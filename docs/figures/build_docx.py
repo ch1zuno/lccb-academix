@@ -1,7 +1,7 @@
 # Build LCCB Academix Chapters 1-3 in DOCX following the MIRANDA_CANA paper layout.
 # Times New Roman 12, 1.5 spacing, justified body, centered chapter/section titles,
 # Grid tables, embedded figures (CFD SVG capture + rendered DFD/Gantt).
-import re, os
+import re, os, sys
 from docx import Document
 from docx.shared import Pt, Inches
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
@@ -116,7 +116,7 @@ title_lines, lines = lines[:first_hr], lines[first_hr + 1:]
 # ---------- TORNEA MIRANDA roster variant (env: TORNEA=1) ----------
 # Real 2-researcher roster: first [Researcher Name] row becomes the pair,
 # the second name/role rows and the [External Advisor] line are dropped.
-if os.environ.get("TORNEA"):
+if os.environ.get("TORNEA") or "--tornea" in sys.argv:
     OUT = os.path.join(ROOT, "docs", "LCCB-Academix-Chapters-1-3 TORNEA MIRANDA .docx")
     filtered, researcher_seen = [], 0
     for l in title_lines:
@@ -191,9 +191,9 @@ while i < len(lines):
             while i < len(lines) and not lines[i].strip().startswith("```"):
                 i += 1
             if mermaid_seen == 1:
-                add_fig("fig2.png", 6.5)
+                add_fig("figure2_dfd.png" if os.path.exists(os.path.join(FIGS, "figure2_dfd.png")) else "fig2.png", 6.5)
             elif mermaid_seen == 2:
-                add_fig("fig3.png", 6.5)
+                add_fig("figure3_gantt.png" if os.path.exists(os.path.join(FIGS, "figure3_gantt.png")) else "fig3.png", 6.5)
             i += 1; continue
         else:
             i += 1
@@ -202,7 +202,7 @@ while i < len(lines):
             i += 1; continue
 
     if s.startswith("!["):
-        add_fig("fig1.png", 6.0)
+        add_fig("figure1_cfd.png" if os.path.exists(os.path.join(FIGS, "figure1_cfd.png")) else "fig1.png", 6.0)
         i += 1; continue
 
     if s.startswith("> "):
