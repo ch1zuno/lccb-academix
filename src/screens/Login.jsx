@@ -211,6 +211,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 export default function LandingPage({ onLogin }) {
   const [showLogin, setShowLogin] = useState(false);
+  const [showStickyHeader, setShowStickyHeader] = useState(false);
   /* Sketched-draft opening: the hero renders through a rough pencil filter
    * that "inks in" over ~1s; then the finished UI stands alone. */
   const [sketching, setSketching] = useState(
@@ -252,6 +253,19 @@ export default function LandingPage({ onLogin }) {
       .then(data => { if (!cancelled) setOverview(data); })
       .catch(() => { if (!cancelled) setOverviewFailed(true); });
     return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    const hero = stageRef.current;
+    if (!hero || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        setShowStickyHeader(!entry.isIntersecting && entry.boundingClientRect.bottom <= 0);
+      },
+      { threshold: 0 },
+    );
+    io.observe(hero);
+    return () => io.disconnect();
   }, []);
 
   useEffect(() => {
@@ -567,6 +581,31 @@ export default function LandingPage({ onLogin }) {
       >
         Skip to main content
       </a>
+      <header
+        className={`ledger-sticky-header${showStickyHeader ? ' is-visible' : ''}`}
+        aria-hidden={!showStickyHeader}
+      >
+        <div className="ledger-sticky-inner">
+          <button
+            type="button"
+            className="ledger-sticky-brand"
+            tabIndex={showStickyHeader ? 0 : -1}
+            aria-label="LCCB Academix — back to top"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          >
+            <Logo2D className="ledger-sticky-logo" />
+          </button>
+          <button
+            type="button"
+            className="ledger-sticky-signin"
+            tabIndex={showStickyHeader ? 0 : -1}
+            onClick={() => openLogin('learner')}
+          >
+            <span>Sign in</span>
+            <ArrowRight size={16} strokeWidth={2.4} aria-hidden="true" />
+          </button>
+        </div>
+      </header>
       {/* ── Sketch filter: the hero opens as a rough pencil draft and inks in ──
        * The whole filter animates toward identity (SMIL), so removing the class
        * at 1.2s is seamless — scale 0 + saturate 1 + slope 1 == passthrough. */}
