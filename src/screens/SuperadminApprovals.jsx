@@ -9,6 +9,7 @@ import { downloadApplicationDocument, openApplicationDocument, MAX_APPLICATION_F
 import { cn } from '../lib/utils';
 import { trapTabKey } from '../lib/focusTrap';
 import Pagination from '../components/ui/Pagination';
+import SubTabs from '../components/ui/SubTabs';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import ErrorBanner from '../components/ui/ErrorBanner';
 import CampusVenuesManager from '../components/CampusVenuesManager';
@@ -295,43 +296,20 @@ export default function SuperadminApprovals({ showToast }) {
   const hasSelectedGrades = Object.keys(selectedGrades).length > 0;
 
   return (
-    <div className="mx-auto w-full max-w-[1180px]">
-      <div className="tab-strip mb-6 border-b-2 border-ink pb-4" role="tablist" aria-label="Approval queues">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'users'}
-          onClick={() => setActiveTab('users')}
-          className={cn(
-            'flex items-center gap-2 border-2 border-ink px-4 py-2 text-[13px] font-extrabold uppercase tracking-[0.04em] transition-transform',
-            activeTab === 'users'
-              ? 'bg-gold text-ink shadow-[3px_3px_0_var(--color-ink)]'
-              : 'bg-paper text-ink hover:bg-surface-highlight',
-          )}
-        >
-          <span>New user approvals</span>
-          <span className="num border border-ink bg-paper px-1.5 py-0.5 text-[11px] leading-none">
-            {pendingUsers?.length ?? '—'}
-          </span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'tutors'}
-          onClick={() => setActiveTab('tutors')}
-          className={cn(
-            'flex items-center gap-2 border-2 border-ink px-4 py-2 text-[13px] font-extrabold uppercase tracking-[0.04em] transition-transform',
-            activeTab === 'tutors'
-              ? 'bg-gold text-ink shadow-[3px_3px_0_var(--color-ink)]'
-              : 'bg-paper text-ink hover:bg-surface-highlight',
-          )}
-        >
-          <span>Tutor accreditation</span>
-          <span className="num border border-ink bg-paper px-1.5 py-0.5 text-[11px] leading-none">
-            {applications?.length ?? '—'}
-          </span>
-        </button>
-      </div>
+    <div className="mx-auto w-full max-w-[1180px] space-y-5">
+      <SubTabs
+        ariaLabel="Approvals and governance sections"
+        value={activeTab}
+        onChange={setActiveTab}
+        className="border-b-2 border-ink pb-3"
+        tabs={[
+          { id: 'users', label: 'New users', badge: pendingUsers?.length ?? '—', highlight: (pendingUsers?.length ?? 0) > 0 },
+          { id: 'tutors', label: 'Tutor applications', badge: applications?.length ?? '—', highlight: (applications?.length ?? 0) > 0 },
+          { id: 'governance', label: 'Tutor governance', badge: tutorsRoster?.length ?? '—' },
+          { id: 'venues', label: 'Campus venues' },
+          { id: 'audit', label: 'Audit log', badge: auditEntries?.length ?? '—' },
+        ]}
+      />
 
       {activeTab === 'users' && (
         <section className="mb-8">
@@ -566,18 +544,25 @@ export default function SuperadminApprovals({ showToast }) {
           </div>
         );
       })()}
+      </>
+      )}
 
-      {tutorsRoster && tutorsRoster.length > 0 && (
-        <section className="mt-8">
+      {activeTab === 'governance' && (
+        <section>
           <div className="section-head">
             <div>
               <h2 className="section-title">Tutor governance</h2>
               <p className="section-subtitle">Suspend misbehaving accounts or force-revoke active sessions across all devices.</p>
             </div>
             <span className="border-2 border-ink bg-paper px-2 py-1 text-[12px] font-bold uppercase tracking-[0.04em] text-muted-foreground">
-              {tutorsRoster.filter((t) => t.is_verified && !t.suspended_at).length} verified / {tutorsRoster.length} total
+              {(tutorsRoster ?? []).filter((t) => t.is_verified && !t.suspended_at).length} verified / {(tutorsRoster ?? []).length} total
             </span>
           </div>
+          {!tutorsRoster ? (
+            <div className="panel empty">Loading tutor roster…</div>
+          ) : tutorsRoster.length === 0 ? (
+            <div className="panel empty">No tutors registered yet.</div>
+          ) : (
           <div className="panel divide-y-2 divide-ink/10">
             {tutorsRoster.map((tutor) => {
               const isSuspended = Boolean(tutor.suspended_at);
@@ -644,20 +629,28 @@ export default function SuperadminApprovals({ showToast }) {
               );
             })}
           </div>
+          )}
         </section>
       )}
 
-      {auditEntries && auditEntries.length > 0 && (
-        <section className="mt-8">
+      {activeTab === 'venues' && <CampusVenuesManager showToast={showToast} />}
+
+      {activeTab === 'audit' && (
+        <section>
           <div className="section-head">
             <div>
               <h2 className="section-title">Recorded decisions</h2>
               <p className="section-subtitle">Append-only trail of approvals, exams, referrals, and redemptions.</p>
             </div>
             <span className="border-2 border-ink bg-paper px-2 py-1 text-[12px] font-bold uppercase tracking-[0.04em] text-muted-foreground">
-              Last {auditEntries.length}
+              Last {auditEntries?.length ?? 0}
             </span>
           </div>
+          {!auditEntries ? (
+            <div className="panel empty">Reading audit trail…</div>
+          ) : auditEntries.length === 0 ? (
+            <div className="panel empty">No recorded decisions yet.</div>
+          ) : (
           <div className="panel divide-y-2 divide-ink/10">
             {auditEntries.map((entry) => (
               <div key={entry.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2.5">
@@ -672,6 +665,7 @@ export default function SuperadminApprovals({ showToast }) {
               </div>
             ))}
           </div>
+          )}
         </section>
       )}
 
@@ -868,8 +862,6 @@ export default function SuperadminApprovals({ showToast }) {
         )}
       </AnimatePresence>
 
-      <CampusVenuesManager showToast={showToast} />
-
       <ConfirmDialog
         open={Boolean(confirmRejectApp)}
         title="Reject tutor application?"
@@ -906,9 +898,6 @@ export default function SuperadminApprovals({ showToast }) {
             </div>
           </form>
         </div>
-      )}
-
-      </>
       )}
 
       {stepUpPrompt && (
