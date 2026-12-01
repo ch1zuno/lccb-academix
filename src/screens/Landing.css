@@ -3413,6 +3413,100 @@
   }
 }
 
+/* ── Scroll-triggered sticky header (appears only after hero leaves view) ── */
+.ledger-sticky-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 45;
+  padding-top: env(safe-area-inset-top);
+  background: var(--lg-sheet);
+  border-bottom: 3px solid var(--lg-navy);
+  box-shadow: 0 4px 0 rgba(15, 41, 66, 0.14);
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 180ms ease;
+}
+
+.ledger-sticky-header.is-visible {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ledger-sticky-inner {
+  max-width: 1240px;
+  margin: 0 auto;
+  min-height: 60px;
+  padding: 8px clamp(16px, 3vw, 32px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ledger-sticky-brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ledger-sticky-logo {
+  display: block;
+  width: 156px;
+  height: auto;
+}
+
+.ledger-sticky-signin {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 2.5px solid var(--lg-navy);
+  background: var(--lg-gold);
+  color: var(--lg-navy);
+  font-family: "Bricolage Grotesque", "Geist", sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  box-shadow: 3px 3px 0 var(--lg-navy);
+  cursor: pointer;
+  transition: transform 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.ledger-sticky-signin:hover {
+  background: var(--lg-gold-bright);
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--lg-navy);
+}
+
+.ledger-sticky-signin:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.ledger-page section[id] {
+  scroll-margin-top: 76px;
+}
+
+@media (max-width: 560px) {
+  .ledger-sticky-logo {
+    width: 128px;
+  }
+
+  .ledger-sticky-signin {
+    padding: 0 14px;
+    font-size: 13px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
 
   .ledger-page *,
