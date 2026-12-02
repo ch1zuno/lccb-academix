@@ -162,6 +162,12 @@ const loginLimiter = rateLimit({
   message: { error: 'Too many failed attempts. Try again in a minute.' },
 });
 
+/* Lightweight keep-alive probe for Render / uptime monitors: zero DB queries. */
+app.get(['/ping', '/api/ping'], (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.status(200).json({ ok: true, status: 'alive', uptime: Math.floor(process.uptime()) });
+});
+
 app.use('/api/auth/login', loginLimiter);
 app.use('/api/auth/google', loginLimiter);
 app.use('/api', (_req, _res, next) => {
